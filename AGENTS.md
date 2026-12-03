@@ -320,3 +320,12 @@ Opening any HTML file directly (`file://`) does not provide database access — 
 
 - User authorised publishing the smaller images. Rebuilt successfully; deployment failed because Cloudflare authentication could not refresh (auth server unreachable). Direct website check also failed DNS resolution. No live deployment occurred.
 - Publish when connectivity returns: `npm run build` then `npx wrangler deploy -c wrangler.photos.toml`; verify live article sizing and push the commit.
+
+## 2026-12-03: revised image layout in progress
+
+- User requested original sizes for other images, with only venue photos in portrait boxes. Restored pre-reduction sizing in `stories.mjs` locally. Awaiting identification of venue photo group and crop-versus-stretch preference before applying portrait styling. Live article unavailable (DNS resolution failed). Not deployed or committed; final verification pending.
+
+## 2026-12-03: newsletter landscape layout published
+
+- User clarified: venue photos should fill landscape boxes across the article; food/drink photos should be 50% larger than the live reduced layout. The newsletter at `/stories/zahabu-culture-garden-2026-newsletter-2` now gets the `newsletter-2026` article class: cover and standalone photos use full-width 16:9 crops (`object-fit:cover`); food/drink galleries use 75% article width instead of 50%. These overrides apply only to this newsletter. Other story/email images retain their restored original sizes.
+- `npm run build`, `node verify.mjs` and the photos Worker deployment dry run passed. Deployed photos Worker version `fa429e78-5adb-48e7-a583-b0bb4f1effce`; fetched live HTML and confirmed the class and CSS. Automated Brave visual preview did not complete; no completed desktop/mobile screenshot verification.

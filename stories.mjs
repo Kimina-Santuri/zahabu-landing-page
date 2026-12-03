@@ -225,7 +225,7 @@ export function createStories({json, escapeHtml:esc, verifyTurnstile, hashIp, sa
         if (block.t === 'quote') return `<blockquote style="margin:0 0 18px;padding:2px 0 2px 18px;border-left:3px solid #2f5d3a;font-size:19px;line-height:1.55;color:#141814;">${runs}</blockquote>`;
         if (block.t === 'ul' || block.t === 'ol') return `<${block.t} style="margin:0 0 18px;padding-left:22px;">${block.items.map(item => `<li style="margin:0 0 6px;font-size:17px;line-height:1.6;color:#24302a;">${renderRuns(item, mode, base)}</li>`).join('')}</${block.t}>`;
         if (block.t === 'hr') return '<hr style="border:0;border-top:1px solid #dde3de;margin:28px 0;">';
-        if (block.t === 'img') return `<p style="margin:6px 0 20px;"><img src="${mediaUrl(base, block.id, 1600)}" width="272" alt="${esc(block.alt)}" style="display:block;width:50%;max-width:272px;height:auto;border:0;border-radius:10px;">${block.caption ? `<span style="display:block;margin-top:8px;font-size:13px;line-height:1.5;color:#5f6a63;">${esc(block.caption)}</span>` : ''}</p>`;
+        if (block.t === 'img') return `<p style="margin:6px 0 20px;"><img src="${mediaUrl(base, block.id, 1600)}" width="544" alt="${esc(block.alt)}" style="display:block;width:100%;max-width:544px;height:auto;border:0;border-radius:10px;">${block.caption ? `<span style="display:block;margin-top:8px;font-size:13px;line-height:1.5;color:#5f6a63;">${esc(block.caption)}</span>` : ''}</p>`;
         if (block.t === 'embed') {
           const embed = parseEmbed(block.url);
           if (!embed) return '';
@@ -235,12 +235,12 @@ export function createStories({json, escapeHtml:esc, verifyTurnstile, hashIp, sa
         const linkStyle = ' style="color:#2f5d3a;text-decoration:underline;"';
         if (block.t === 'callout') return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 22px;"><tr><td style="padding:16px 20px;background:#eef4ef;border-left:3px solid #2f5d3a;border-radius:0 10px 10px 0;">${textHtml(block.text, {paragraph:'<p style="margin:0 0 10px;font-size:16px;line-height:1.6;color:#141814;">', link:linkStyle})}</td></tr></table>`;
         if (block.t === 'gallery') {
-          const cells = block.images.map(image => `<td width="50%" style="padding:4px;vertical-align:top;"><a href="${mediaUrl(base, image.id, 1600)}"><img src="${mediaUrl(base, image.id, 800)}" width="132" alt="${esc(block.alt)}" style="display:block;width:50%;height:auto;border:0;border-radius:8px;"></a></td>`);
+          const cells = block.images.map(image => `<td width="50%" style="padding:4px;vertical-align:top;"><a href="${mediaUrl(base, image.id, 1600)}"><img src="${mediaUrl(base, image.id, 800)}" width="264" alt="${esc(block.alt)}" style="display:block;width:100%;height:auto;border:0;border-radius:8px;"></a></td>`);
           const rows = [];
           for (let i = 0; i < cells.length; i += 2) rows.push(`<tr>${cells[i]}${cells[i + 1] || '<td width="50%"></td>'}</tr>`);
           return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:2px -4px 6px;">${rows.join('')}</table>${block.caption ? `<p style="margin:0 0 20px;font-size:13px;line-height:1.5;color:#5f6a63;">${esc(block.caption)}</p>` : '<p style="margin:0 0 14px;"></p>'}`;
         }
-        if (block.t === 'split') return `<p style="margin:6px 0 12px;"><img src="${mediaUrl(base, block.id, 1600)}" width="272" alt="${esc(block.alt)}" style="display:block;width:50%;max-width:272px;height:auto;border:0;border-radius:10px;"></p>${block.text ? textHtml(block.text, {paragraph:`<p style="${P}">`, link:linkStyle}) : ''}`;
+        if (block.t === 'split') return `<p style="margin:6px 0 12px;"><img src="${mediaUrl(base, block.id, 1600)}" width="544" alt="${esc(block.alt)}" style="display:block;width:100%;max-width:544px;height:auto;border:0;border-radius:10px;"></p>${block.text ? textHtml(block.text, {paragraph:`<p style="${P}">`, link:linkStyle}) : ''}`;
         if (block.t === 'mix') {
           const mix = mixes[block.id];
           if (!mix) return '';
@@ -411,7 +411,7 @@ article.story{max-width:1120px;margin:0 auto;background:rgba(255,255,255,.22);-w
 .story header h1{font-weight:normal;font-size:clamp(32px,5.6vw,60px);line-height:1.04;text-transform:uppercase;margin-top:14px;overflow-wrap:break-word}
 .story .dek{font-size:clamp(18px,2.4vw,22px);line-height:1.5;color:var(--ink-soft);margin-top:16px}
 .story .byline{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
-.story .lead-img{width:50%;margin:34px 0 0}
+.story .lead-img{margin:34px 0 0}
 .story .lead-img img{width:100%;border-radius:16px;background:#dfe7e0}
 .prose{margin-top:40px}
 .prose p,.prose li{font-size:18px;line-height:1.75;color:#1d2621}
@@ -426,7 +426,7 @@ article.story{max-width:1120px;margin:0 auto;background:rgba(255,255,255,.22);-w
 .prose blockquote{margin:30px 0;padding-left:22px;border-left:3px solid var(--forest)}
 .prose blockquote p{font-size:clamp(20px,2.6vw,24px);line-height:1.5;color:var(--ink)}
 .prose hr{border:0;height:1px;background:var(--line);margin:40px 0}
-.prose figure{width:50%;margin:30px 0}
+.prose figure{margin:30px 0}
 .prose figure img{width:100%;border-radius:12px;background:#dfe7e0}
 .prose figcaption{font-size:14px;line-height:1.5;color:var(--muted);margin-top:10px}
 .embed{margin:30px 0;border-radius:12px;overflow:hidden;background:#141814;position:relative}
@@ -448,8 +448,13 @@ article.story{max-width:1120px;margin:0 auto;background:rgba(255,255,255,.22);-w
 .gallery-grid a{display:block;border-radius:10px;overflow:hidden;background:#dfe7e0;aspect-ratio:1}
 .gallery.one .gallery-grid a{aspect-ratio:auto}
 .gallery-grid img{width:100%;height:100%;object-fit:cover}
+/* This newsletter's venue photos fill landscape frames; its food/drink
+   galleries are 1.5 times their previous 50% article width. */
+.newsletter-2026 .lead-img img,.newsletter-2026 .prose>figure:not(.gallery) img{aspect-ratio:16/9;object-fit:cover}
+.newsletter-2026 .lead-img img{object-position:50% 60%}
+.newsletter-2026 .prose>figure.gallery{width:75%}
 .split{display:grid;gap:18px;margin:30px 0;align-items:center}
-.split-img img{width:50%;border-radius:12px;background:#dfe7e0}
+.split-img img{width:100%;border-radius:12px;background:#dfe7e0}
 @media(min-width:640px){.split{grid-template-columns:1fr 1fr;gap:28px}.split.right .split-img{order:2}}
 .prose .split-text p+p{margin-top:14px}
 .event-card{display:flex;gap:18px;align-items:flex-start;margin:30px 0;padding:18px;border:1px solid var(--line);border-radius:16px;background:#fff}
@@ -608,7 +613,8 @@ ${stories.length ? `<div class="cards">${cards}</div>${pager}` : `<p class="empt
     const cover = story.cover_id ? `<figure class="lead-img"><img src="${mediaUrl('', story.cover_id, 1600)}" srcset="${mediaUrl('', story.cover_id, 800)} 800w, ${mediaUrl('', story.cover_id, 1600)} 1600w" sizes="(max-width: 760px) 100vw, 760px"${sizes[story.cover_id] ? ` width="${sizes[story.cover_id].width}" height="${sizes[story.cover_id].height}"` : ''} alt="${esc(story.cover_alt)}"></figure>` : '';
     const moreHtml = more.length ? `<section class="more"><h2>More stories</h2><div class="cards">${more.map(row => card(row, base)).join('')}</div></section>` : '';
     const eyebrow = story.section_name ? `<a class="eyebrow" href="${base}/stories/section/${story.section_slug}">${esc(story.section_name)}</a>` : `<a class="eyebrow" href="${base}/stories">Stories</a>`;
-    return `<main><article class="story"><header>${eyebrow}<h1>${esc(story.title || 'Untitled story')}</h1>${story.subtitle ? `<p class="dek">${esc(story.subtitle)}</p>` : ''}
+    const articleClass = story.slug === 'zahabu-culture-garden-2026-newsletter-2' ? 'story newsletter-2026' : 'story';
+    return `<main><article class="${articleClass}"><header>${eyebrow}<h1>${esc(story.title || 'Untitled story')}</h1>${story.subtitle ? `<p class="dek">${esc(story.subtitle)}</p>` : ''}
 <p class="byline">${story.author ? `By ${esc(story.author)} · ` : ''}${preview && !story.published_at ? 'Not published yet' : esc(formatDate(story.published_at))} · ${minutes} min read</p>${cover}</header>
 <div class="prose">${renderBody(story.blocks, sizes, 'web', base, story.mixes)}</div>${share}</article>
 <div class="after">${preview ? '' : subscribeBox(env, {heading:'Enjoyed this story?', text:'Get the next one by email. Free, and you can leave any time.'})}${moreHtml}</div></main>`;
@@ -819,7 +825,7 @@ ${inner}
   function storyEmail(env, story, {unsubscribe, test = false}) {
     const base = site(env);
     const url = `${base}/stories/${story.slug}`;
-    const cover = story.cover_id ? `<tr><td style="padding:22px 0 0;"><a href="${url}"><img src="${mediaUrl(base, story.cover_id, 1600)}" width="300" alt="${esc(story.cover_alt)}" style="display:block;width:50%;max-width:300px;height:auto;border:0;"></a></td></tr>` : '';
+    const cover = story.cover_id ? `<tr><td style="padding:22px 0 0;"><a href="${url}"><img src="${mediaUrl(base, story.cover_id, 1600)}" width="600" alt="${esc(story.cover_alt)}" style="display:block;width:100%;max-width:600px;height:auto;border:0;"></a></td></tr>` : '';
     const inner = `${test ? '<tr><td style="padding:10px 28px;background:#f4ead6;color:#7a5a1e;font-size:12px;letter-spacing:2px;text-transform:uppercase;text-align:center;border-radius:18px 18px 0 0;">Test email: only you got this</td></tr>' : ''}
 <tr><td style="padding:24px 28px 0;"><a href="${base}/stories"><img src="${base}/images/logo-wordmark.png" width="104" alt="ZAHABU" style="display:block;width:104px;height:auto;border:0;font-size:20px;letter-spacing:3px;color:#141814;"></a></td></tr>
 <tr><td style="padding:26px 28px 0;"><p style="margin:0 0 10px;font-size:11px;letter-spacing:3px;text-transform:uppercase;color:#5f6a63;">Zahabu Stories${story.section_name ? ` · ${esc(story.section_name)}` : ''}</p>
