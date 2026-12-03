@@ -310,3 +310,13 @@ Opening any HTML file directly (`file://`) does not provide database access — 
 - Fix: `parseRange()` in `stories.mjs` (see "Mixes"); `local-bindings.mjs` `localR2.get` now only accepts R2-style `{offset, length}`/`{suffix}` ranges (throws on Headers), so tests can't pass on the old mistake; new tests for `bytes=0-`, mid-file seeks, past-the-end 416, multi-range and "never NaN". Player URLs got `?v=2`.
 - Verified: tests pass; live curl replies correct for `0-`, `0-1023`, mid-file and `-100`; in Chrome on the live story "Waya fyam w/prieste$$ telzzzzzz", pressing play (a real click) loaded the 1:40:30 mix and played it from 50:15. Deployed and pushed.
 
+
+## 2026-12-03: smaller story and newsletter images (local)
+
+- Reduced displayed cover, standalone photo, gallery photo and split-block photo widths by half on article pages and in future newsletter emails, preserving proportions. Story listing thumbnails stay as before. Delivered emails cannot have their layout changed retrospectively.
+- Verified: `node verify.mjs` and `npm run build` pass. No visual browser or inbox check performed. Local only: not deployed, committed or pushed.
+
+## 2026-12-03: publication attempted
+
+- User authorised publishing the smaller images. Rebuilt successfully; deployment failed because Cloudflare authentication could not refresh (auth server unreachable). Direct website check also failed DNS resolution. No live deployment occurred.
+- Publish when connectivity returns: `npm run build` then `npx wrangler deploy -c wrangler.photos.toml`; verify live article sizing and push the commit.
