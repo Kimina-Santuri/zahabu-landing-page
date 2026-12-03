@@ -69,7 +69,7 @@ function item(msg) {
   fact('Email', msg.email);
   fact('Phone / WhatsApp', msg.phone);
   fact('Links', msg.links);
-  fact('Nights', msg.nights);
+  fact('Days', msg.nights);
   fact('Needs electricity', msg.power);
   if (msg.eventDate) fact('Event date', dayFormat.format(new Date(`${msg.eventDate}T00:00:00Z`)));
   body.append(facts, el('p', 'text', msg.message));
@@ -123,7 +123,8 @@ function render() {
   const query = search.value.trim().toLowerCase();
   const shown = messages.filter(msg => {
     if (filter === 'contact' || filter === 'vendor') { if (msg.kind !== filter) return false; }
-    else if (filter !== 'all' && msg.category !== filter) return false;
+    // Enquiries sent before 2026-12-03 say "Sponsor / brand partner" for partnerships.
+    else if (filter !== 'all' && (msg.category === 'Sponsor / brand partner' ? 'Partnership' : msg.category) !== filter) return false;
     if (!query) return true;
     return [msg.name, msg.business, msg.email, msg.phone, msg.message, msg.category, msg.links].some(value => value?.toLowerCase().includes(query));
   });

@@ -21,9 +21,10 @@ const CONTACT_MAX_WORDS = 100;
 const CONTACT_MAX_CHARS = 1500;
 const MAX_CONTACTS_PER_IP_PER_HOUR = 5;
 // Keep these lists in sync with vendors.html.
-const VENDOR_TYPES = ['Food & drink stall', 'Market stall', 'Sponsor / brand partner'];
-const VENDOR_STALL_TYPES = ['Food & drink stall', 'Market stall'];
-const VENDOR_NIGHTS = ['Tue: Textures / Interlude', 'Wed: Jirani', 'Thu: RnB Live', 'Fri: Zahabu Sundowner', 'Special events'];
+// Market stalls are Sundays only; partnerships have no dates. Old enquiries keep their earlier types and nights.
+const VENDOR_TYPES = ['Market stall', 'Partnership'];
+const VENDOR_STALL_TYPES = ['Market stall'];
+const VENDOR_NIGHTS = ['Sundays'];
 const VENDOR_POWER = ['Yes', 'No', 'Not sure'];
 const MAX_VENDOR_PHOTOS = 3;
 const MAX_VENDOR_PHOTO_BYTES = 1536 * 1024;
@@ -405,11 +406,12 @@ function readVendor(form) {
   if (fields.email.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.email)) return {error:'Please enter a valid email address.'};
   if (!/^\+?[0-9 ()-]{7,20}$/.test(fields.phone)) return {error:'Please enter a phone or WhatsApp number we can reach you on.'};
   if (fields.links.length > 300) return {error:'Please shorten your links.'};
-  if (fields.nights.some(night => !VENDOR_NIGHTS.includes(night)) || new Set(fields.nights).size !== fields.nights.length) return {error:'Please check the nights you picked.'};
+  if (fields.nights.some(night => !VENDOR_NIGHTS.includes(night)) || new Set(fields.nights).size !== fields.nights.length) return {error:'Please check the days you picked.'};
   if (VENDOR_STALL_TYPES.includes(fields.type)) {
     if (!VENDOR_POWER.includes(fields.power)) return {error:'Please tell us if your stall needs electricity.'};
   } else {
     fields.power = '';
+    fields.nights = [];
   }
   if (fields.message.length > CONTACT_MAX_CHARS) return {error:'Your description is too long. Please shorten it a little.'};
   const words = countWords(fields.message);
@@ -426,7 +428,7 @@ export function vendorEmail(fields, id, photoCount, env, origin) {
     ['Email', fields.email],
     ['Phone / WhatsApp', fields.phone],
     ['Links', fields.links || '-'],
-    ['Nights', fields.nights.join(', ') || '-'],
+    ['Days', fields.nights.join(', ') || '-'],
     ...(fields.power ? [['Needs electricity', fields.power]] : []),
     ['Photos', photoCount ? `${photoCount} (see link below)` : 'none'],
   ];
@@ -451,7 +453,7 @@ export function vendorEmail(fields, id, photoCount, env, origin) {
         ['Email', fields.email, `mailto:${fields.email}`],
         ['Phone / WhatsApp', fields.phone, `tel:${fields.phone.replace(/[^\d+]/g, '')}`],
         ...(fields.links ? [['Links', fields.links]] : []),
-        ...(fields.nights.length ? [['Nights', fields.nights.join(', ')]] : []),
+        ...(fields.nights.length ? [['Days', fields.nights.join(', ')]] : []),
         ...(fields.power ? [['Needs electricity', fields.power]] : []),
         ['Photos', photoCount ? `${photoCount} attached online` : 'None'],
       ],
@@ -523,7 +525,7 @@ async function vendorPage(env, id) {
   const rows = [
     ['Type', row.vendor_type], ['Business', row.business], ['Name', row.name],
     ['Email', `<a href="mailto:${escapeHtml(row.email)}">${escapeHtml(row.email)}</a>`, true],
-    ['Phone / WhatsApp', row.phone], ['Links', row.links || '-'], ['Nights', row.nights || '-'],
+    ['Phone / WhatsApp', row.phone], ['Links', row.links || '-'], ['Days', row.nights || '-'],
     ...(row.power ? [['Needs electricity', row.power]] : []),
     ['Received', new Date(row.created_at).toLocaleString('en-GB', {timeZone:'Africa/Nairobi', dateStyle:'medium', timeStyle:'short'})],
   ];

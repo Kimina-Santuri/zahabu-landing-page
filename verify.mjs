@@ -191,9 +191,9 @@ db.exec(await readFile('migrations/0006_vendor_enquiries.sql','utf8'));
 sent.length = 0;
 const vendorForm = (overrides={}, photos=[]) => {
   const form = new FormData();
-  const values = {vendor_type:'Food & drink stall', business:'Mama Njeri Bites', name:'Njeri W.', email:'njeri@example.com', phone:'+254 711 000000', links:'@mamanjeri', power:'Yes', message:words(40), 'cf-turnstile-response':'good-token', ...overrides};
+  const values = {vendor_type:'Market stall', business:'Mama Njeri Bites', name:'Njeri W.', email:'njeri@example.com', phone:'+254 711 000000', links:'@mamanjeri', power:'Yes', message:words(40), 'cf-turnstile-response':'good-token', ...overrides};
   for (const [key, value] of Object.entries(values)) if (value !== undefined) form.append(key, value);
-  for (const night of overrides.nightsList || ['Wed: Jirani', 'Fri: Zahabu Sundowner']) form.append('nights', night);
+  for (const night of overrides.nightsList || ['Sundays']) form.append('nights', night);
   photos.forEach((bytes, i) => form.append(`photo_${i}`, new File([bytes], `p${i}.jpg`, {type:'image/jpeg'})));
   return form;
 };
@@ -207,6 +207,9 @@ assert.equal((await vendor(vendorForm({business:''}))).status, 400);
 assert.equal((await vendor(vendorForm({phone:''}))).status, 400, 'phone is required for vendors');
 assert.equal((await vendor(vendorForm({power:undefined}))).status, 400, 'stalls must answer the electricity question');
 assert.equal((await vendor(vendorForm({nightsList:['Mon: Nothing']}))).status, 400, 'unknown night');
+assert.equal((await vendor(vendorForm({nightsList:['Fri: Zahabu Sundowner']}))).status, 400, 'market stalls are Sundays only');
+assert.equal((await vendor(vendorForm({vendor_type:'Food & drink stall'}))).status, 400, 'food stalls are no longer offered');
+assert.equal((await vendor(vendorForm({vendor_type:'Sponsor / brand partner'}))).status, 400, 'old partnership name is refused');
 assert.equal((await vendor(vendorForm({message:words(24)}))).status, 400);
 assert.equal((await vendor(vendorForm({message:words(101)}))).status, 400);
 assert.equal((await vendor(vendorForm({}, [new TextEncoder().encode('<svg>')]))).status, 400, 'photos must be JPEG');
@@ -219,11 +222,12 @@ const bucketBefore = bucket.size;
 const vendorOk = await vendor(vendorForm({business:'Mama Njeri\r\nBites'}, [jpeg(1600,1200), jpeg(1200,1600)]));
 assert.equal(vendorOk.status, 201);
 assert.equal(sent.length, 1);
-assert.ok(sent[0].subject.startsWith('Vendor: Food & drink stall - Mama Njeri Bites') && !/[\r\n]/.test(sent[0].subject));
+assert.ok(sent[0].subject.startsWith('Vendor: Market stall - Mama Njeri Bites') && !/[\r\n]/.test(sent[0].subject));
 assert.deepEqual(sent[0].replyTo, {email:'njeri@example.com', name:'Njeri W.'});
 const [vendorRow] = vendorRows();
 assert.equal(vendorRow.photo_count, 2);
-assert.equal(vendorRow.nights, 'Wed: Jirani, Fri: Zahabu Sundowner');
+assert.equal(vendorRow.nights, 'Sundays');
+assert.ok(sent[0].text.includes('Days: Sundays'));
 assert.ok(vendorRow.emailed_at && !vendorRow.email_error);
 assert.ok(sent[0].text.includes(`${photosOrigin}/admin/vendors/${vendorRow.id}`) && sent[0].text.includes('Needs electricity: Yes'));
 assert.equal(bucket.size, bucketBefore + 2);
@@ -231,9 +235,11 @@ assert.ok(sent[0].text.endsWith(`${photosOrigin}/admin/messages\n`), 'vendor ema
 assert.ok(sent[0].html.includes(`${photosOrigin}/admin/vendors/${vendorRow.id}`) && sent[0].html.includes('View 2 photos'), 'vendor HTML email links to its photos');
 assert.ok(!hasText(bucket.get(`vendors/${vendorRow.id}/0.jpg`), 'GPS'), 'vendor photos are stripped of metadata');
 
-const sponsorOk = await vendor(vendorForm({vendor_type:'Sponsor / brand partner', power:'Yes', nightsList:[]}));
+const sponsorOk = await vendor(vendorForm({vendor_type:'Partnership', power:'Yes', nightsList:['Sundays']}));
 assert.equal(sponsorOk.status, 201);
-assert.equal(vendorRows().find(row => row.vendor_type === 'Sponsor / brand partner').power, '', 'sponsors have no electricity answer');
+const partnerRow = vendorRows().find(row => row.vendor_type === 'Partnership');
+assert.equal(partnerRow.power, '', 'partnerships have no electricity answer');
+assert.equal(partnerRow.nights, '', 'partnerships have no dates');
 assert.ok(!sent[1].text.includes('Needs electricity'));
 
 // Staff view: behind Access, escapes what vendors typed, and serves the photos only under /admin.

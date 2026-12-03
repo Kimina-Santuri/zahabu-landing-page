@@ -1295,13 +1295,13 @@
         }
 
         .contact-vendors{
-            margin-top:10px;
-            font-size:15px;
-        }
-
-        .contact-vendors a{
-            text-decoration:underline;
-            text-underline-offset:3px;
+            margin:36px auto 0;
+            display:flex;
+            flex-direction:column;
+            align-items:center;
+            gap:14px;
+            font-size:16px;
+            color:var(--ink-soft);
         }
 
         .contact-form{
@@ -1655,19 +1655,20 @@
             }
         }
 
-        /* Small Android phones (360px): five links still fit on one line; below that they wrap instead of overflowing. */
-        @media (max-width:400px){
+        /* Phones: six links (with Vendors) on one line down to 360px; below that they wrap instead of overflowing. */
+        @media (max-width:440px){
 
             .nav-links{
                 column-gap:10px;
             }
 
             .nav-links a{
+                font-size:10.5px;
                 letter-spacing:.05em;
             }
         }
 
-        @media (max-width:340px){
+        @media (max-width:400px){
 
             .nav-links{
                 column-gap:8px;
@@ -1676,6 +1677,18 @@
             .nav-links a{
                 font-size:10px;
                 letter-spacing:.03em;
+            }
+        }
+
+        @media (max-width:340px){
+
+            .nav-links{
+                column-gap:6px;
+            }
+
+            .nav-links a{
+                font-size:9.5px;
+                letter-spacing:.02em;
             }
         }
 
@@ -1725,6 +1738,7 @@
             <li><a href="#menus">Menus</a></li>
             <li><a href="/stories">Stories</a></li>
             <li id="communityNav" hidden><a href="#community">Community</a></li>
+            <li><a href="vendors.html">Vendors</a></li>
             <li><a href="#visit">Visit</a></li>
         </ul>
     </nav>
@@ -1898,7 +1912,6 @@
             <span class="eyebrow reveal">Contact</span>
             <h2 class="section-title reveal">Get in touch</h2>
             <p class="contact-lead reveal">Planning an event, want to play at the garden, or have a question? Tell us about it and our team will reply by email.</p>
-            <p class="contact-lead contact-vendors reveal">Selling food, drinks or your work, or want to partner with us? Use the <a href="vendors.html">vendor form</a>.</p>
 
             <form class="contact-form reveal" id="contactForm" novalidate>
                 <div class="field">
@@ -1941,6 +1954,11 @@
                 <p class="share-status field-wide" id="contactStatus" role="status" aria-live="polite"></p>
                 <button type="submit" class="btn btn-solid" id="contactSubmit">Send message</button>
             </form>
+
+            <div class="contact-vendors reveal">
+                <p>Want a stall at our Sunday market, or to partner with us?</p>
+                <a class="btn btn-ghost" href="vendors.html">Vendor &amp; partner form <svg class="icon" aria-hidden="true"><use href="#i-arrow-up-right"/></svg></a>
+            </div>
         </section>
 
         <section class="visit" id="visit">

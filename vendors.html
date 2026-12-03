@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <title>Vendors — Zahabu Culture Garden</title>
-    <meta name="description" content="Sell food, drinks or your work at Zahabu Culture Garden, or partner with us as a sponsor. Tell us about your business.">
+    <meta name="description" content="Bring your market stall to Zahabu Culture Garden on Sundays, or partner with us. Tell us about your business.">
     <meta property="og:title" content="Vendors — Zahabu Culture Garden">
-    <meta property="og:description" content="Food & drink stalls, market stalls and brand partners: tell us about your business.">
+    <meta property="og:description" content="Sunday market stalls and partnerships: tell us about your business.">
     <meta property="og:image" content="https://zahabu.co.ke/images/icon-512.png">
 
     <link rel="icon" href="images/favicon.ico">
@@ -518,26 +518,21 @@
         <form class="card" id="vendorForm" novalidate>
             <span class="eyebrow">Vendors</span>
             <h1>Sell or partner at Zahabu</h1>
-            <p class="intro">We host food, drink and makers' stalls on the rooftop, and work with brands that share our values. Tell us about your business and our team will get back to you.</p>
+            <p class="intro">We host makers' market stalls on the rooftop on Sundays, and work with brands and partners that share our values. Tell us about your business and our team will get back to you.</p>
 
             <!-- Keep these values in sync with VENDOR_TYPES in photos-worker.mjs. -->
             <h2>What kind of vendor are you?</h2>
             <fieldset class="types">
                 <legend class="trap">Vendor type</legend>
                 <label class="type">
-                    <input type="radio" name="vendor_type" value="Food &amp; drink stall" checked>
-                    <strong>Food &amp; drink stall</strong>
-                    <span>Street food, snacks, coffee, juices and other bites for our guests.</span>
-                </label>
-                <label class="type">
-                    <input type="radio" name="vendor_type" value="Market stall">
+                    <input type="radio" name="vendor_type" value="Market stall" checked>
                     <strong>Market stall</strong>
-                    <span>Makers and sellers: crafts, clothing, art, records, jewellery and more.</span>
+                    <span>Makers and sellers on Sundays: crafts, clothing, art, records, jewellery and more.</span>
                 </label>
                 <label class="type">
-                    <input type="radio" name="vendor_type" value="Sponsor / brand partner">
-                    <strong>Sponsor / brand partner</strong>
-                    <span>Sponsorship, brand activations and partnerships for our nights.</span>
+                    <input type="radio" name="vendor_type" value="Partnership">
+                    <strong>Partnerships</strong>
+                    <span>Sponsorship, brand activations and collaborations. Tell us your idea; no fixed dates.</span>
                 </label>
             </fieldset>
 
@@ -568,14 +563,11 @@
             <h2>Your business</h2>
             <div class="grid">
                 <!-- Keep these values in sync with VENDOR_NIGHTS in photos-worker.mjs. -->
-                <fieldset class="field wide">
-                    <legend class="legend">Which nights interest you? (optional)</legend>
+                <!-- Market stalls only; partnerships have no dates. -->
+                <fieldset class="field wide" id="nightsField">
+                    <legend class="legend">Market day</legend>
                     <div class="choices">
-                        <label class="chip"><input type="checkbox" name="nights" value="Tue: Textures / Interlude">Tue · Textures / Interlude</label>
-                        <label class="chip"><input type="checkbox" name="nights" value="Wed: Jirani">Wed · Jirani</label>
-                        <label class="chip"><input type="checkbox" name="nights" value="Thu: RnB Live">Thu · RnB Live</label>
-                        <label class="chip"><input type="checkbox" name="nights" value="Fri: Zahabu Sundowner">Fri · Zahabu Sundowner</label>
-                        <label class="chip"><input type="checkbox" name="nights" value="Special events">Special events</label>
+                        <label class="chip"><input type="checkbox" name="nights" value="Sundays" checked>Sundays</label>
                     </div>
                 </fieldset>
                 <fieldset class="field wide" id="powerField">
@@ -629,11 +621,10 @@
         const MIN_WORDS = 25;
         const MAX_WORDS = 100;
         const MAX_PHOTOS = 3;
-        const STALL_TYPES = ["Food & drink stall", "Market stall"];
+        const STALL_TYPES = ["Market stall"];
         const PLACEHOLDERS = {
-            "Food & drink stall":"What do you cook or serve, your prices, how long you've been trading, and what setup you bring (tent, table, gas, fridge…).",
             "Market stall":"What you make or sell, your price range, how long you've been trading, and what setup you bring (table, rails, tent…).",
-            "Sponsor / brand partner":"Your brand, what kind of partnership you have in mind, which nights or audiences you'd like to reach, and your timeline."
+            "Partnership":"Your brand, what kind of partnership you have in mind, the audiences you'd like to reach, and your timeline."
         };
 
         const form = document.getElementById("vendorForm");
@@ -662,6 +653,7 @@
             const type = vendorType();
             const stall = STALL_TYPES.includes(type);
             powerField.hidden = !stall;
+            document.getElementById("nightsField").hidden = !stall;
             message.placeholder = PLACEHOLDERS[type];
             document.getElementById("messageLabel").textContent = stall ? "Tell us about your business" : "Tell us about your brand and idea";
         }
@@ -780,7 +772,7 @@
             if (!token) return setStatus("Please wait for the spam check to finish, then try again.", "error");
 
             const body = new FormData(form);
-            if (!stall) body.delete("power");
+            if (!stall) { body.delete("power"); body.delete("nights"); }
             body.append("cf-turnstile-response", token);
             photos.forEach((photo, i) => body.append(`photo_${i}`, photo.blob, `photo-${i}.jpg`));
 
