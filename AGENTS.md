@@ -334,3 +334,7 @@ Opening any HTML file directly (`file://`) does not provide database access — 
 
 - User requested half-height article tile on `/stories`. Featured `.card.lead` is now 400px high on desktop (about half the newsletter portrait cover's former intrinsic height), with tighter typography/padding and a three-line preview. Its cover image is positioned inside its frame so the portrait source cannot force the card taller. On phones the cover uses a shallower 16:5 frame. Article-page images are unchanged.
 - `npm run build`, `node verify.mjs` and `git diff --check` pass.
+
+## 2026-12-03: wider landing-page Stories tiles
+
+- User requested 50% wider Stories tiles on the landing page. `.story-card` in `index.html` now uses an 840px flex basis (previously 560px), stays centred and shrinks to fit smaller screens. At the current section width, multiple tiles wrap onto separate rows. Published through GitHub Pages; no Worker deployment needed.

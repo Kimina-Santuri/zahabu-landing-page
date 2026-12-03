@@ -638,7 +638,7 @@
         .stories-grid{
             max-width:1160px;
             margin:44px auto 0;
-            /* Landscape cards, two to a row on wide screens; an odd last card (or a lone story) sits centred at a card's width. */
+            /* Wider landscape cards stay centred and shrink to fit smaller screens. */
             display:flex;
             flex-wrap:wrap;
             justify-content:center;
@@ -648,7 +648,7 @@
 
         /* Same almost-clear frosted glass as the story pages (zahabu.co.ke/stories). */
         .story-card{
-            flex:0 1 560px;
+            flex:0 1 840px;
             display:flex;
             flex-direction:column;
             border-radius:var(--radius);
