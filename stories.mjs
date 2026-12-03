@@ -386,7 +386,10 @@ a.eyebrow:hover{color:var(--ink)}
 .card .meta{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-soft);margin-top:auto;padding-top:6px}
 .card.lead{grid-column:1/-1}
 .card.lead .meta{margin-top:0;padding-top:0}
-@media(min-width:760px){.card.lead{flex-direction:row}.card.lead .cover{flex:0 0 56%;aspect-ratio:auto;min-height:380px}.card.lead .text{flex:1;justify-content:center;gap:12px;padding:36px 36px 40px}.card.lead h2{font-size:clamp(26px,3vw,38px);line-height:1.08}.card.lead .blurb{font-size:17px;line-height:1.65}}
+.card.lead .cover{position:relative;aspect-ratio:16/5}
+.card.lead .cover img{position:absolute;inset:0}
+.card.lead .blurb{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+@media(min-width:760px){.card.lead{flex-direction:row;min-height:300px;height:400px}.card.lead .cover{flex:0 0 56%;aspect-ratio:auto;min-height:0}.card.lead .text{flex:1;justify-content:center;gap:8px;padding:20px 24px}.card.lead h2{font-size:clamp(23px,2.4vw,30px);line-height:1.12}.card.lead .blurb{font-size:15px;line-height:1.6}}
 .empty{max-width:1080px;margin:0 auto;padding:56px 20px;text-align:center;color:var(--ink-soft);background:var(--glass);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);border:1px solid var(--glass-border);border-radius:18px}
 .pager{max-width:1080px;margin:28px auto 0;display:flex;justify-content:space-between;gap:12px}
 .pill{display:inline-flex;align-items:center;gap:8px;padding:11px 20px;border-radius:999px;border:1px solid var(--ink);background:var(--paper);font-size:12px;letter-spacing:.14em;text-transform:uppercase;text-decoration:none;color:var(--ink);cursor:pointer;font-family:inherit}

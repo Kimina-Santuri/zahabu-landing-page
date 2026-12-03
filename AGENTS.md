@@ -329,3 +329,8 @@ Opening any HTML file directly (`file://`) does not provide database access — 
 
 - User clarified: venue photos should fill landscape boxes across the article; food/drink photos should be 50% larger than the live reduced layout. The newsletter at `/stories/zahabu-culture-garden-2026-newsletter-2` now gets the `newsletter-2026` article class: cover and standalone photos use full-width 16:9 crops (`object-fit:cover`); food/drink galleries use 75% article width instead of 50%. These overrides apply only to this newsletter. Other story/email images retain their restored original sizes.
 - `npm run build`, `node verify.mjs` and the photos Worker deployment dry run passed. Deployed photos Worker version `fa429e78-5adb-48e7-a583-b0bb4f1effce`; fetched live HTML and confirmed the class and CSS. Automated Brave visual preview did not complete; no completed desktop/mobile screenshot verification.
+
+## 2026-12-03: shorter featured Stories tile
+
+- User requested half-height article tile on `/stories`. Featured `.card.lead` is now 400px high on desktop (about half the newsletter portrait cover's former intrinsic height), with tighter typography/padding and a three-line preview. Its cover image is positioned inside its frame so the portrait source cannot force the card taller. On phones the cover uses a shallower 16:5 frame. Article-page images are unchanged.
+- `npm run build`, `node verify.mjs` and `git diff --check` pass.
