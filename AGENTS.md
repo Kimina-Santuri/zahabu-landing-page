@@ -338,3 +338,4 @@ Opening any HTML file directly (`file://`) does not provide database access — 
 ## 2026-12-03: wider landing-page Stories tiles
 
 - User requested 50% wider Stories tiles on the landing page. `.story-card` in `index.html` now uses an 840px flex basis (previously 560px), stays centred and shrinks to fit smaller screens. At the current section width, multiple tiles wrap onto separate rows. Published through GitHub Pages; no Worker deployment needed.
+- Follow-up: keep the previous height while retaining the wider tile. At 600px and up, the image now has a 312px cropped height and the card a 314px minimum height (the previous 560px card's portrait cover was about 314px high including borders). Text can expand the tile if necessary. Removed the date's auto top margin so the text group stays vertically centred instead of leaving a large gap above the date. Mobile images still use their existing aspect ratio.
