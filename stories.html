@@ -87,11 +87,10 @@
     .field-sub { font-size:clamp(18px, 2.4vw, 21px); line-height:1.5; color:var(--soft-ink); margin-top:12px; }
     .author-line { display:flex; align-items:center; gap:8px; margin-top:16px; padding-top:14px; border-top:1px solid var(--line); font-size:12px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); }
     .field-author { font-size:12px; letter-spacing:.14em; text-transform:uppercase; color:var(--ink); }
-    /* Centred like the story page (2026-12-07): title, subtitle and byline centred, text in a 740px column. */
+    /* Like the story page (2026-12-07): title, subtitle and byline centred, text across the full width. */
     .field-title, .field-sub { text-align:center; }
     .author-line { justify-content:center; }
     .field-author { width:auto; field-sizing:content; min-width:14ch; max-width:100%; }
-    #editor { max-width:740px; margin-inline:auto; }
     .field-title::placeholder, .field-sub::placeholder, .field-author::placeholder, .cover-alt::placeholder { color:#a3aca6; }
 
     .toolbar { position:sticky; top:58px; z-index:10; display:flex; flex-wrap:wrap; gap:2px; align-items:center; margin:22px 0 6px; padding:5px; background:var(--paper); border:1px solid var(--line); border-radius:12px; }
