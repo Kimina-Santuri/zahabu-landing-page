@@ -992,10 +992,12 @@ function renderSide() {
     meta.push(`Started ${dateOnly.format(new Date(story.createdAt))} by ${story.createdBy}.`);
     meta.push(`Last saved ${dateTime.format(new Date(story.updatedAt))} by ${story.updatedBy}.`);
     if (story.publishedAt) meta.push(`${live ? 'Published' : 'First published'} ${dateOnly.format(new Date(story.publishedAt))}.`);
-    const counts = state.stories.find(item => item.id === story.id);
-    if (story.publishedAt) meta.push(`${readsText(counts)}.`);
   } else meta.push('Not saved yet. Drafts save by themselves as you write.');
   $('storyMeta').textContent = meta.join(' ');
+  const counts = story && state.stories.find(item => item.id === story.id);
+  $('readersPanel').hidden = !(story && story.publishedAt);
+  $('readsTotal').textContent = numberFormat.format(counts?.reads || 0);
+  $('readsWeek').textContent = numberFormat.format(counts?.readsWeek || 0);
 
   const n = state.subscribers.confirmed;
   const people = `${n} subscriber${n === 1 ? '' : 's'}`;
@@ -1107,11 +1109,26 @@ function showList() {
 
 // Web reads (staff only): one per visitor per day, counted after 10 seconds on the page.
 const numberFormat = new Intl.NumberFormat('en-GB');
-function readsText(story) {
-  const total = story?.reads || 0;
-  const week = story?.readsWeek || 0;
-  if (!total) return 'No reads yet';
-  return `${numberFormat.format(total)} read${total === 1 ? '' : 's'}${week ? ` (${numberFormat.format(week)} this week)` : ''}`;
+function readsBadge(story) {
+  const total = story.reads || 0;
+  const week = story.readsWeek || 0;
+  const box = el('div', `reads${total ? '' : ' none'}`);
+  box.title = `${numberFormat.format(total)} read${total === 1 ? '' : 's'}, ${numberFormat.format(week)} in the last 7 days`;
+  box.append(el('b', '', numberFormat.format(total)), el('span', '', total === 1 ? 'read' : 'reads'));
+  if (week) box.append(el('span', 'week', `+${numberFormat.format(week)} this week`));
+  return box;
+}
+
+function renderReadsSummary(published) {
+  const box = $('readsSummary');
+  box.hidden = state.tab !== 'published' || !published.length;
+  if (box.hidden) return;
+  const total = published.reduce((n, story) => n + (story.reads || 0), 0);
+  const week = published.reduce((n, story) => n + (story.readsWeek || 0), 0);
+  const top = [...published].sort((a, b) => (b.readsWeek || 0) - (a.readsWeek || 0) || (b.reads || 0) - (a.reads || 0))[0];
+  const stat = (value, label, cls = '') => { const d = el('div'); d.append(el('b', cls, value), el('span', '', label)); return d; };
+  box.replaceChildren(stat(numberFormat.format(week), 'Reads this week'), stat(numberFormat.format(total), 'Reads all time'),
+    stat(top && (top.readsWeek || top.reads) ? (top.title || 'Untitled story') : '–', week ? 'Most read this week' : 'Most read', 'title'));
 }
 
 function renderList() {
@@ -1132,6 +1149,7 @@ function renderList() {
   $('sectionsView').hidden = !sectionsTab;
   $('mixesView').hidden = !mixesTab;
   $('rows').hidden = subscribersTab || sectionsTab || mixesTab;
+  renderReadsSummary(published);
   if (mixesTab) { $('listEmpty').hidden = true; renderMixes(); return; }
   if (subscribersTab) { $('listEmpty').hidden = true; loadSubscribers(); return; }
   if (sectionsTab) { $('listEmpty').hidden = true; renderSections(); return; }
@@ -1145,7 +1163,7 @@ function renderList() {
     const text = el('div');
     text.append(el('div', 'row-title', story.title || 'Untitled story'));
     text.append(el('div', 'row-sub', story.status === 'published'
-      ? `Published ${dateOnly.format(new Date(story.publishedAt))}${story.author ? ` · ${story.author}` : ''} · ${readsText(story)}`
+      ? `Published ${dateOnly.format(new Date(story.publishedAt))}${story.author ? ` · ${story.author}` : ''}`
       : `Edited ${dateTime.format(new Date(story.updatedAt))} by ${story.updatedBy}`));
     const tags = el('div', 'row-tags');
     const section = state.sections.find(item => item.id === story.sectionId);
@@ -1154,6 +1172,7 @@ function renderList() {
     if (story.newsletterSentAt) tags.append(el('span', 'tag mail', 'Emailed'));
     else if (story.newsletterError) tags.append(el('span', 'tag warn', 'Email failed'));
     row.append(thumb, text, tags);
+    if (story.status === 'published') { row.classList.add('has-reads'); row.append(readsBadge(story)); }
     return row;
   });
   $('rows').replaceChildren(...rows);

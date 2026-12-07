@@ -57,6 +57,22 @@
     .row-title { font-size:17px; line-height:1.3; overflow-wrap:anywhere; }
     .row-sub { font-size:13px; color:var(--muted); margin-top:2px; }
     .row-tags { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; }
+    /* Reads (staff only): a number on each published row, a summary above the list and a panel on the open story. */
+    .row.has-reads { grid-template-columns:72px 1fr auto auto; }
+    .reads { min-width:84px; padding-left:16px; border-left:1px solid var(--line); text-align:right; line-height:1.1; }
+    .reads b { display:block; font-weight:normal; font-size:26px; color:var(--ink); }
+    .reads span { display:block; font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); margin-top:3px; }
+    .reads .week { color:var(--forest); letter-spacing:.04em; text-transform:none; font-size:12px; }
+    .reads.none b { color:#a3aca6; }
+    .reads-summary { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; margin-bottom:12px; }
+    .reads-summary div { background:var(--paper); border:1px solid var(--line); border-radius:14px; padding:14px 16px; min-width:0; }
+    .reads-summary b { display:block; font-weight:normal; font-size:30px; line-height:1.05; color:var(--ink); overflow-wrap:anywhere; }
+    .reads-summary b.title { font-size:17px; line-height:1.3; }
+    .reads-summary span { display:block; font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); margin-top:6px; }
+    .readers-panel .big { display:flex; gap:22px; align-items:flex-end; }
+    .readers-panel b { display:block; font-weight:normal; font-size:40px; line-height:1; color:var(--ink); }
+    .readers-panel .week b { color:var(--forest); font-size:28px; }
+    .readers-panel span { display:block; font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); margin-top:6px; }
     .empty { padding:48px 20px; text-align:center; color:var(--muted); background:var(--paper); border:1px dashed var(--line); border-radius:14px; }
     .stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; margin-bottom:16px; }
     .stat { background:var(--paper); border:1px solid var(--line); border-radius:14px; padding:16px; }
@@ -210,7 +226,7 @@
     .conflict-actions { flex-direction:column; align-items:stretch; }
     .conflict-actions .btn { white-space:normal; flex-direction:column; gap:2px; padding:10px 16px; }
     .conflict-actions .sub { font-size:10px; letter-spacing:.06em; opacity:.75; text-transform:none; }
-    @media (max-width:560px) { .row { grid-template-columns:56px 1fr; } .thumb { width:56px; height:44px; } .row-tags { grid-column:1 / -1; justify-content:flex-start; } .bar .btn .label { display:none; } }
+    @media (max-width:560px) { .row, .row.has-reads { grid-template-columns:56px 1fr auto; } .row .reads { min-width:0; padding-left:10px; grid-row:1; grid-column:3; } .row .reads b { font-size:20px; } .row .reads .week { display:none; } .row { grid-template-columns:56px 1fr; } .thumb { width:56px; height:44px; } .row-tags { grid-column:1 / -1; justify-content:flex-start; } .bar .btn .label { display:none; } }
   </style>
 </head>
 <body>
@@ -255,6 +271,7 @@
       </div>
     </div>
     <p class="message error" id="listError" hidden></p>
+    <div class="reads-summary" id="readsSummary" hidden></div>
     <div class="rows" id="rows"></div>
     <p class="empty" id="listEmpty" hidden></p>
     <section id="mixesView" hidden>
@@ -326,6 +343,11 @@
       </div>
 
       <aside class="side">
+        <section class="panel readers-panel" id="readersPanel" hidden>
+          <h2>Readers</h2>
+          <div class="big"><div><b id="readsTotal">0</b><span>reads</span></div><div class="week"><b id="readsWeek">0</b><span>this week</span></div></div>
+          <p class="hint">One per person per day, counted after 10 seconds on the page. Only staff see this.</p>
+        </section>
         <section class="panel">
           <h2>Section</h2>
           <select class="input" id="sectionSelect" aria-label="Section"><option value="">No section</option></select>
