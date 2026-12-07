@@ -390,6 +390,7 @@ console.log('Verified equipment inventory: Access fail-closed, editor vs viewer 
 db.exec(await readFile('migrations/0008_stories.sql','utf8'));
 db.exec(await readFile('migrations/0009_story_sections.sql','utf8'));
 db.exec(await readFile('migrations/0010_mixes.sql','utf8'));
+db.exec(await readFile('migrations/0011_story_reads.sql','utf8'));
 const mixDir = `/private/tmp/zahabu-verify-mixes-${process.pid}`;
 const brevoCalls = [];
 let brevoFail = null;
@@ -740,9 +741,42 @@ assert.equal((await staff(`/admin/api/mixes/${createdMix.id}`, {method:'DELETE'}
 assert.equal((await site(`/stories/mixes/${createdMix.id}.mp3`)).status, 404, 'gone from storage');
 await rm(mixDir, {recursive:true, force:true});
 
+// Read counter: staff-only numbers, one per visitor per story per day, no bots
+{
+  const reader = {'user-agent':'Mozilla/5.0 (Linux; Android 13) Chrome/120 Mobile', 'cf-connecting-ip':'198.51.100.7', origin:'https://zahabu.co.ke'};
+  const read = (headers=reader, body=story.id) => site('/stories/api/read', {method:'POST', headers, body});
+  const livePage = await (await site('/stories/sundowner-season-and-more')).text();
+  assert.ok(livePage.includes(`data-read="${story.id}"`) && livePage.includes("/stories/api/read"), 'story page pings the counter');
+  assert.ok(!/\d+ reads?/i.test(livePage), 'count never shown publicly');
+  assert.ok(!(await (await staff(`/admin/stories/${story.id}/preview`)).text()).includes('data-read='), 'staff previews are not counted');
+  assert.equal((await read()).status, 204);
+  assert.equal((await read()).status, 204, 'same visitor again');
+  await read({...reader, 'cf-connecting-ip':'198.51.100.8'});
+  await read({...reader, 'user-agent':'WhatsApp/2.23 A'});
+  await read({...reader, 'user-agent':'Googlebot/2.1'});
+  await read({...reader, 'user-agent':''});
+  assert.equal((await read({...reader, origin:'https://evil.example'})).status, 403, 'other sites cannot count');
+  assert.equal((await read(reader, 'not-an-id')).status, 400);
+  assert.equal((await site('/stories/api/read')).status, 405);
+  let row = (await (await staff('/admin/api/stories')).json()).stories.find(item => item.id === story.id);
+  assert.equal(row.reads, 2, 'two people, each counted once; bots and previews skipped');
+  assert.equal(row.readsWeek, 2);
+  // Older days add to the total but not to "this week"; visitor hashes from before yesterday are cleared.
+  db.prepare('INSERT INTO story_reads (story_id, day, reads) VALUES (?, ?, ?)').run(story.id, '2026-01-01', 5);
+  db.prepare('INSERT INTO story_read_seen (key, day) VALUES (?, ?)').run('old', '2026-01-01');
+  await read({...reader, 'cf-connecting-ip':'198.51.100.9'});
+  row = (await (await staff('/admin/api/stories')).json()).stories.find(item => item.id === story.id);
+  assert.equal(row.reads, 8);
+  assert.equal(row.readsWeek, 3);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM story_read_seen WHERE key = 'old'").get().n, 0, 'old visitor hashes deleted');
+  assert.ok(!db.prepare('SELECT key FROM story_read_seen').all().some(r => r.key.includes('198.51')), 'no IPs stored');
+}
+
 // Unpublish takes it off the site
 assert.equal((await staff(`/admin/api/stories/${story.id}/unpublish`, {method:'POST'})).status, 200);
 assert.equal((await site('/stories/sundowner-season-and-more')).status, 404);
+assert.equal((await site('/stories/api/read', {method:'POST', headers:{'user-agent':'Mozilla/5.0', 'cf-connecting-ip':'198.51.100.10', origin:'https://zahabu.co.ke'}, body:story.id})).status, 204);
+assert.equal((await (await staff('/admin/api/stories')).json()).stories.find(item => item.id === story.id).reads, 8, 'unpublished stories stop counting');
 globalThis.fetch = realFetch;
-console.log('Verified stories: staff-only editor API, body checks and escaping, conflicts, publish/unpublish/slugs, public pages, feed, sitemap, photos, double opt-in subscribe, rate limit, newsletter send-once, Brevo webhook.');
+console.log('Verified stories: staff-only editor API, body checks and escaping, conflicts, publish/unpublish/slugs, public pages, feed, sitemap, photos, double opt-in subscribe, rate limit, newsletter send-once, Brevo webhook, read counter.');
 }

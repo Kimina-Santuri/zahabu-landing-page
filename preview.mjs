@@ -35,6 +35,7 @@ if (!db.prepare('SELECT name FROM _local_migrations WHERE name = ?').get('0009_s
 }
 // 0010: mixes (plain CREATE TABLE, safe to re-run).
 db.exec(await readFile('migrations/0010_mixes.sql','utf8'));
+db.exec(await readFile('migrations/0011_story_reads.sql','utf8'));
 const env={DB:localD1(db)};
 // Turnstile's published test secret always passes; LOCAL_DEV skips Cloudflare Access for /admin.
 const photosEnv={DB:localD1(db),PHOTOS:localR2('/private/tmp/zahabu-photos-preview'),MIXES:localR2('/private/tmp/zahabu-mixes-preview'),LOCAL_DEV:true,TURNSTILE_SECRET:'1x0000000000000000000000000000000AA',ALLOWED_ORIGINS:'http://localhost:5173,http://localhost:8123',

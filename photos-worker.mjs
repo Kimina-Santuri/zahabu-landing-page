@@ -432,8 +432,10 @@ export function vendorEmail(fields, id, photoCount, env, origin) {
     ...(fields.power ? [['Needs electricity', fields.power]] : []),
     ['Photos', photoCount ? `${photoCount} (see link below)` : 'none'],
   ];
+  const to = env.CONTACT_TO || 'info@zahabu.co.ke';
   return {
-    to:env.CONTACT_TO || 'info@zahabu.co.ke',
+    // Market stall enquiries also go to Moov (JNSN Hospitality), 2026-12-03.
+    to:fields.type === 'Market stall' ? [to, 'moov@jnsnhospitality.com'] : to,
     from:{email:env.CONTACT_FROM, name:'Zahabu website'},
     replyTo:{email:fields.email, name:fields.name},
     subject:`Vendor: ${fields.type} - ${fields.business} (${fields.name})`.slice(0, 200),

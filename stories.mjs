@@ -9,6 +9,7 @@
 //   /stories/confirm?t=…     page with a Confirm button (a button, so email link scanners don't confirm people)
 //   /stories/api/confirm     POST from that page: subscriber confirmed and added to the Brevo list
 //   /stories/api/brevo-webhook   Brevo tells us about unsubscribes, bounces and spam complaints (each checked back with Brevo)
+//   /stories/api/read        POST from a story page after 10 s on screen: counts a read (staff-only numbers, shown in the editor)
 // Staff (photos.zahabu.co.ke/admin/…, behind Cloudflare Access; photos-worker.mjs checks the sign-in first):
 //   /admin/stories (editor page), /admin/stories/<id>/preview, /admin/api/stories…, /admin/api/story-images,
 //   /admin/api/subscribers
@@ -28,6 +29,8 @@ const EMAIL_FONT = "'Zahabu Futura', 'Century Gothic', 'Trebuchet MS', Arial, sa
 const MIX_PART_BYTES = 8 * 1024 * 1024;
 const MAX_MIX_BYTES = 300 * 1024 * 1024;     // about 5 hours at 128 kbps
 const FREE_MIX_BYTES = 10 * 1024 ** 3;       // R2 free storage, shown in the editor's Mixes tab (the bucket holds only mixes)
+// Read counter: link previews, crawlers and scripts don't count.
+const NOT_A_READER = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|telegram|discord|headless|lighthouse|pingdom|curl|wget|python|node|axios|go-http|java\//i;
 const EMBED_HOSTS = ['https://www.youtube-nocookie.com', 'https://player.vimeo.com', 'https://w.soundcloud.com', 'https://open.spotify.com', 'https://www.mixcloud.com'];
 
 export function createStories({json, escapeHtml:esc, verifyTurnstile, hashIp, sanitizeJpeg, allowedOrigins}) {
@@ -507,7 +510,13 @@ footer a{text-decoration:none}
   function pageScript() {
     // Embeds load only when tapped; share button copies the link; subscribe form posts to /stories/api/subscribe;
     // mix players get simple controls (one mix plays at a time). Without JavaScript the browser's own audio controls stay.
-    return `document.querySelectorAll('.mix').forEach(function(box){var a=box.querySelector('audio'),ui=box.querySelector('.mix-player'),btn=box.querySelector('.mix-play'),seek=box.querySelector('.mix-seek'),now=box.querySelector('.mix-now'),drag=false;
+    // Read counter: one quiet ping once the story has been on screen for 10 seconds in total (not counted while the tab is hidden).
+    return `(function(){var s=document.querySelector('[data-read]');if(!s)return;var left=10000,t=null,at=0;
+function go(){t=null;try{fetch('/stories/api/read',{method:'POST',body:s.dataset.read,keepalive:true,headers:{'content-type':'text/plain'}}).catch(function(){})}catch(e){}document.removeEventListener('visibilitychange',vis)}
+function start(){if(!t&&left>0){at=Date.now();t=setTimeout(function(){left=0;go()},left)}}
+function vis(){if(document.hidden){if(t){clearTimeout(t);t=null;left-=Date.now()-at}}else start()}
+document.addEventListener('visibilitychange',vis);if(!document.hidden)start()})();
+document.querySelectorAll('.mix').forEach(function(box){var a=box.querySelector('audio'),ui=box.querySelector('.mix-player'),btn=box.querySelector('.mix-play'),seek=box.querySelector('.mix-seek'),now=box.querySelector('.mix-now'),drag=false;
 function t(s){s=Math.max(0,Math.round(s||0));var h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=String(s%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+r:m+':'+r}
 a.controls=false;a.hidden=true;ui.hidden=false;
 btn.addEventListener('click',function(){if(a.paused){document.querySelectorAll('.mix audio').forEach(function(o){if(o!==a)o.pause()});a.play()}else a.pause()});
@@ -617,7 +626,7 @@ ${stories.length ? `<div class="cards">${cards}</div>${pager}` : `<p class="empt
     const moreHtml = more.length ? `<section class="more"><h2>More stories</h2><div class="cards">${more.map(row => card(row, base)).join('')}</div></section>` : '';
     const eyebrow = story.section_name ? `<a class="eyebrow" href="${base}/stories/section/${story.section_slug}">${esc(story.section_name)}</a>` : `<a class="eyebrow" href="${base}/stories">Stories</a>`;
     const articleClass = story.slug === 'zahabu-culture-garden-2026-newsletter-2' ? 'story newsletter-2026' : 'story';
-    return `<main><article class="${articleClass}"><header>${eyebrow}<h1>${esc(story.title || 'Untitled story')}</h1>${story.subtitle ? `<p class="dek">${esc(story.subtitle)}</p>` : ''}
+    return `<main><article class="${articleClass}"${preview ? '' : ` data-read="${esc(story.id)}"`}><header>${eyebrow}<h1>${esc(story.title || 'Untitled story')}</h1>${story.subtitle ? `<p class="dek">${esc(story.subtitle)}</p>` : ''}
 <p class="byline">${story.author ? `By ${esc(story.author)} · ` : ''}${preview && !story.published_at ? 'Not published yet' : esc(formatDate(story.published_at))} · ${minutes} min read</p>${cover}</header>
 <div class="prose">${renderBody(story.blocks, sizes, 'web', base, story.mixes)}</div>${share}</article>
 <div class="after">${preview ? '' : subscribeBox(env, {heading:'Enjoyed this story?', text:'Get the next one by email. Free, and you can leave any time.'})}${moreHtml}</div></main>`;
@@ -960,6 +969,29 @@ ${emailButton('Confirm subscription', link)}
     return json({ok:true, marked});
   }
 
+  // ---------- Read counter (numbers are staff-only) ----------
+
+  // One read per visitor per story per day. The visitor is a salted hash of connection + browser, kept only until
+  // the day after (see migrations/0011_story_reads.sql). Always answers 204 so the page never shows anything.
+  async function recordRead(request, env, url) {
+    if (!sameOrigin(request, url)) return new Response(null, {status:403});
+    const counted = new Response(null, {status:204, headers:{'Cache-Control':'no-store'}});
+    const agent = request.headers.get('user-agent') || '';
+    if (!agent || NOT_A_READER.test(agent)) return counted;
+    const id = (await request.text().catch(() => '')).trim();
+    if (!ID.test(id)) return new Response(null, {status:400});
+    const live = await env.DB.prepare("SELECT id FROM stories WHERE id = ? AND status = 'published'").bind(id).first();
+    if (!live) return counted;
+    const day = now().slice(0, 10);
+    const key = await hashIp(`read:${id}:${day}:${request.headers.get('cf-connecting-ip') || ''}:${agent}`, env);
+    const seen = await env.DB.prepare('INSERT OR IGNORE INTO story_read_seen (key, day) VALUES (?, ?)').bind(key, day).run();
+    if (!(seen?.meta?.changes ?? seen?.changes)) return counted;
+    await env.DB.prepare('INSERT INTO story_reads (story_id, day, reads) VALUES (?, ?, 1) ON CONFLICT (story_id, day) DO UPDATE SET reads = reads + 1').bind(id, day).run();
+    const yesterday = new Date(Date.now() - 86400_000).toISOString().slice(0, 10);
+    await env.DB.prepare('DELETE FROM story_read_seen WHERE day < ?').bind(yesterday).run();
+    return counted;
+  }
+
   // ---------- Public router ----------
 
   async function publicRoute(request, env, url) {
@@ -976,6 +1008,7 @@ ${emailButton('Confirm subscription', link)}
     }
     if (path === '/stories/api/confirm' && request.method === 'POST') return confirm(request, env, url);
     if (path === '/stories/api/brevo-webhook' && request.method === 'POST') return brevoWebhook(request, env);
+    if (path === '/stories/api/read') return request.method === 'POST' ? recordRead(request, env, url) : json({error:'Method not allowed.'}, 405);
 
     if (!['GET', 'HEAD'].includes(request.method)) return new Response('Method not allowed', {status:405});
     if (path === '/stories' || path === '/stories/') return indexPage(env, url);
@@ -1181,7 +1214,9 @@ ${emailButton('Confirm subscription', link)}
 
     if (path === '/admin/api/stories' && request.method === 'GET') {
       const [{results}, counts, sections] = await Promise.all([
-        env.DB.prepare(`SELECT ${LIST_COLUMNS} FROM stories ORDER BY CASE status WHEN 'draft' THEN 0 ELSE 1 END, COALESCE(published_at, updated_at) DESC LIMIT 500`).all(),
+        env.DB.prepare(`SELECT ${LIST_COLUMNS}, COALESCE(r.total, 0) AS reads, COALESCE(r.week, 0) AS readsWeek FROM stories
+          LEFT JOIN (SELECT story_id, SUM(reads) AS total, SUM(CASE WHEN day >= ? THEN reads ELSE 0 END) AS week FROM story_reads GROUP BY story_id) r ON r.story_id = stories.id
+          ORDER BY CASE status WHEN 'draft' THEN 0 ELSE 1 END, COALESCE(published_at, updated_at) DESC LIMIT 500`).bind(new Date(Date.now() - 6 * 86400_000).toISOString().slice(0, 10)).all(),
         env.DB.prepare("SELECT SUM(status = 'confirmed') AS confirmed, SUM(status = 'pending') AS pending, SUM(status = 'unsubscribed') AS unsubscribed FROM subscribers").first(),
         listSections(env),
       ]);

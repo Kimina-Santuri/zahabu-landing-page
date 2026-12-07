@@ -27,11 +27,12 @@ bucket_name = "zahabu-community-photos"
 binding = "MIXES"
 bucket_name = "zahabu-mixes"
 
-# Contact form email. Sends only to info@zahabu.co.ke, which must be a verified Email Routing destination address.
+# Contact/vendor email. Sends only to these addresses; each must be a verified Email Routing destination address.
+# moov@jnsnhospitality.com gets Market stall vendor enquiries (2026-12-03).
 # The sender (CONTACT_FROM) must be on a domain with Email Routing on: the mail.zahabu.co.ke subdomain, so Zoho keeps zahabu.co.ke's own mail.
 [[send_email]]
 name = "CONTACT_EMAIL"
-destination_address = "info@zahabu.co.ke"
+allowed_destination_addresses = ["info@zahabu.co.ke", "moov@jnsnhospitality.com"]
 
 [vars]
 CONTACT_FROM = "website@mail.zahabu.co.ke"

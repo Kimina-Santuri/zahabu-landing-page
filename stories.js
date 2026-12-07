@@ -963,7 +963,8 @@ function applyStory(story) {
   if (first || location.hash !== `#/story/${story.id}`) history.replaceState(null, '', `#/story/${story.id}`);
   if (document.activeElement !== slugField) slugField.value = story.slug || '';
   const existing = state.stories.findIndex(item => item.id === story.id);
-  const summary = {id:story.id, slug:story.slug, title:story.title, subtitle:story.subtitle, author:story.author, coverId:story.coverId, status:story.status, publishedAt:story.publishedAt, updatedAt:story.updatedAt, updatedBy:story.updatedBy, newsletterSentAt:story.newsletterSentAt, newsletterError:story.newsletterError};
+  const summary = {id:story.id, slug:story.slug, title:story.title, subtitle:story.subtitle, author:story.author, coverId:story.coverId, status:story.status, publishedAt:story.publishedAt, updatedAt:story.updatedAt, updatedBy:story.updatedBy, newsletterSentAt:story.newsletterSentAt, newsletterError:story.newsletterError,
+    reads:state.stories[existing]?.reads || 0, readsWeek:state.stories[existing]?.readsWeek || 0};
   if (existing >= 0) state.stories[existing] = summary; else state.stories.unshift(summary);
   renderSide();
 }
@@ -991,6 +992,8 @@ function renderSide() {
     meta.push(`Started ${dateOnly.format(new Date(story.createdAt))} by ${story.createdBy}.`);
     meta.push(`Last saved ${dateTime.format(new Date(story.updatedAt))} by ${story.updatedBy}.`);
     if (story.publishedAt) meta.push(`${live ? 'Published' : 'First published'} ${dateOnly.format(new Date(story.publishedAt))}.`);
+    const counts = state.stories.find(item => item.id === story.id);
+    if (story.publishedAt) meta.push(`${readsText(counts)}.`);
   } else meta.push('Not saved yet. Drafts save by themselves as you write.');
   $('storyMeta').textContent = meta.join(' ');
 
@@ -1102,6 +1105,15 @@ function showList() {
   renderList();
 }
 
+// Web reads (staff only): one per visitor per day, counted after 10 seconds on the page.
+const numberFormat = new Intl.NumberFormat('en-GB');
+function readsText(story) {
+  const total = story?.reads || 0;
+  const week = story?.readsWeek || 0;
+  if (!total) return 'No reads yet';
+  return `${numberFormat.format(total)} read${total === 1 ? '' : 's'}${week ? ` (${numberFormat.format(week)} this week)` : ''}`;
+}
+
 function renderList() {
   const drafts = state.stories.filter(story => story.status === 'draft');
   const published = state.stories.filter(story => story.status === 'published');
@@ -1133,7 +1145,7 @@ function renderList() {
     const text = el('div');
     text.append(el('div', 'row-title', story.title || 'Untitled story'));
     text.append(el('div', 'row-sub', story.status === 'published'
-      ? `Published ${dateOnly.format(new Date(story.publishedAt))}${story.author ? ` · ${story.author}` : ''}`
+      ? `Published ${dateOnly.format(new Date(story.publishedAt))}${story.author ? ` · ${story.author}` : ''} · ${readsText(story)}`
       : `Edited ${dateTime.format(new Date(story.updatedAt))} by ${story.updatedBy}`));
     const tags = el('div', 'row-tags');
     const section = state.sections.find(item => item.id === story.sectionId);
