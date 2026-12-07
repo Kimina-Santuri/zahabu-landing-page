@@ -408,18 +408,21 @@ a.eyebrow:hover{color:var(--ink)}
 .subscribe .note.error{color:#a3312b}
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 /* Story page: a wide card of almost-clear frosted glass, so the garden shows through. Inside, magazine style: the title
-   and text sit on the left at a comfortable reading width, while the cover, photos, galleries, photo + text and players
-   use the card's full width. The blur keeps the watercolour soft enough to read over. */
+   and text sit in a centred column at a comfortable reading width (title, subtitle and byline centred, body text left
+   so long reads stay easy), while the cover, photos, galleries, photo + text and players use the card's full width.
+   The blur keeps the watercolour soft enough to read over. Centred by request 2026-12-07. */
 article.story{max-width:1120px;margin:0 auto;background:rgba(255,255,255,.22);-webkit-backdrop-filter:blur(28px) saturate(1.15);backdrop-filter:blur(28px) saturate(1.15);border-radius:26px;padding:clamp(22px,5vw,64px) clamp(16px,5vw,64px) clamp(28px,5vw,64px);border:1px solid rgba(255,255,255,.55);box-shadow:0 30px 80px -40px rgba(20,40,20,.35)}
-.story header,.prose{display:grid;grid-template-columns:min(740px,100%) minmax(0,1fr)}
-.story header>*,.prose>*{grid-column:1;min-width:0}
+.story header,.prose{display:grid;grid-template-columns:minmax(0,1fr) min(740px,100%) minmax(0,1fr)}
+.story header>*,.prose>*{grid-column:2;min-width:0}
+.story header{text-align:center}
+.story header .eyebrow{justify-self:center}
 .story header>.lead-img,.prose>figure,.prose>.split,.prose>.embed{grid-column:1/-1}
 .story header h1{font-weight:normal;font-size:clamp(32px,5.6vw,60px);line-height:1.04;text-transform:uppercase;margin-top:14px;overflow-wrap:break-word}
 .story .dek{font-size:clamp(18px,2.4vw,22px);line-height:1.5;color:var(--ink-soft);margin-top:16px}
 .story .byline{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
 .story .lead-img{margin:34px 0 0}
 .story .lead-img img{width:100%;border-radius:16px;background:#dfe7e0}
-.prose{margin-top:40px}
+.prose{margin-top:32px}
 .prose p,.prose li{font-size:18px;line-height:1.75;color:#1d2621}
 .prose p+p,.prose p+ul,.prose p+ol,.prose ul+p,.prose ol+p{margin-top:18px}
 .prose h2{font-weight:normal;font-size:clamp(21px,2.8vw,26px);line-height:1.2;text-transform:uppercase;letter-spacing:.02em;margin:44px 0 14px}
@@ -458,7 +461,7 @@ article.story{max-width:1120px;margin:0 auto;background:rgba(255,255,255,.22);-w
    galleries are 1.5 times their previous 50% article width. */
 .newsletter-2026 .lead-img img,.newsletter-2026 .prose>figure:not(.gallery) img{aspect-ratio:16/9;object-fit:cover}
 .newsletter-2026 .lead-img img{object-position:50% 60%}
-.newsletter-2026 .prose>figure.gallery{width:75%}
+.newsletter-2026 .prose>figure.gallery{width:75%;justify-self:center}
 .split{display:grid;gap:18px;margin:30px 0;align-items:center}
 .split-img img{width:100%;border-radius:12px;background:#dfe7e0}
 @media(min-width:640px){.split{grid-template-columns:1fr 1fr;gap:28px}.split.right .split-img{order:2}}
@@ -488,7 +491,18 @@ article.story{max-width:1120px;margin:0 auto;background:rgba(255,255,255,.22);-w
 .mix-seek{flex:1;min-width:0;accent-color:#fff;height:24px}
 .mix-time{flex:none;font-size:12px;letter-spacing:.06em;color:#d6ddd8;font-variant-numeric:tabular-nums}
 @media(max-width:520px){.mix{flex-direction:column;align-items:stretch}.mix-art{width:100%;height:auto;aspect-ratio:1}.mix-time{font-size:11px}}
-.share{display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:740px;margin:44px 0 0;padding-top:24px;border-top:1px solid var(--line)}
+/* One spacing scheme for the story body. Grid items don't merge the space above and below them the way normal text
+   does, so each block only sets the space above it (2026-12-07: dividers and photos used to stack 60 to 84px). */
+.prose>*{margin-top:0}
+.prose>:is(*,h2,h3,hr,figure,blockquote,ul,ol){margin-bottom:0}
+.prose>*+*{margin-top:18px}
+.prose>h2{margin-top:40px}
+.prose>h3{margin-top:28px}
+.prose>:is(figure,.embed,.split,.callout,.event-card,.mix,blockquote),.prose>:is(figure,.embed,.split,.callout,.event-card,.mix,blockquote)+*{margin-top:26px}
+.prose>:is(h2,h3)+*{margin-top:14px}
+.prose>hr,.prose>hr+*{margin-top:30px}
+.prose>:first-child{margin-top:0}
+.share{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;max-width:740px;margin:44px auto 0;padding-top:24px;border-top:1px solid var(--line)}
 .share span{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-right:6px}
 .share a,.share button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:44px;height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink);text-decoration:none;font:inherit;font-size:12px;letter-spacing:.1em;text-transform:uppercase;cursor:pointer}
 .share a:hover,.share button:hover{border-color:var(--ink)}
