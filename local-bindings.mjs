@@ -8,7 +8,9 @@ export function localD1(db) {
     all:async () => ({results:db.prepare(sql).all(...values)}),
     first:async () => db.prepare(sql).get(...values) ?? null,
   });
-  return {prepare(sql) { return {...statement(sql), bind:(...values) => statement(sql, values)}; }};
+  // batch() like D1's: runs the statements in order (D1 also runs them as one transaction).
+  return {prepare(sql) { return {...statement(sql), bind:(...values) => statement(sql, values)}; },
+    async batch(statements) { const out = []; for (const st of statements) out.push(await st.run()); return out; }};
 }
 
 export function localR2(dir) {

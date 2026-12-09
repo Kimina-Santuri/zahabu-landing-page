@@ -577,7 +577,7 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(
 <nav><a href="${base}/stories"${url.pathname === '/stories' ? ' aria-current="page"' : ''}>Stories</a><a href="${base}/">Zahabu</a></nav></header>
 ${body}
 <footer><img src="${base}/images/logo-wordmark.png" alt="Zahabu" width="72" height="14"><nav><a href="${base}/stories">Stories</a><a href="${base}/stories/feed.xml">RSS</a><a href="${base}/code-of-conduct.html">Code of conduct</a><a href="${base}/#contact">Contact</a></nav><span>© ${new Date().getFullYear()} Zahabu Culture Garden</span></footer>
-<script nonce="${nonce}">${pageScript()}</script></body></html>`;
+<script nonce="${nonce}">${pageScript()}</script><script nonce="${nonce}" src="${base}/zahabu-stats.js" defer></script></body></html>`;
     const csp = [
       "default-src 'self'", `img-src 'self' ${base} https://i.ytimg.com data:`, `font-src 'self' ${base}`, "style-src 'unsafe-inline'",
       `script-src 'nonce-${nonce}' https://challenges.cloudflare.com`, `frame-src https://challenges.cloudflare.com ${EMBED_HOSTS.join(' ')}`,
@@ -1004,6 +1004,26 @@ ${emailButton('Confirm subscription', link)}
     return counted;
   }
 
+  // Site numbers (migration 0012): zahabu-stats.js posts a few counts as JSON [{k, v}]. Bots are skipped; only
+  // daily totals are kept (Nairobi dates). Read by the staff Overview page, never shown publicly.
+  const HIT_KINDS = new Set(['visit', 'view', 'ref', 'device', 'click', 'play']);
+  async function recordHit(request, env, url) {
+    const counted = new Response(null, {status:204, headers:{'Cache-Control':'no-store'}});
+    if (request.method !== 'POST') return json({error:'Method not allowed.'}, 405);
+    if (!sameOrigin(request, url) && !allowedOrigins(env).includes(request.headers.get('origin'))) return new Response(null, {status:403});
+    const agent = request.headers.get('user-agent') || '';
+    if (!agent || NOT_A_READER.test(agent)) return counted;
+    let hits;
+    try { hits = JSON.parse((await request.text()).slice(0, 1500)); } catch { return new Response(null, {status:400}); }
+    const day = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+    const statements = (Array.isArray(hits) ? hits : [hits]).slice(0, 8)
+      .filter(h => h && HIT_KINDS.has(h.k))
+      .map(h => env.DB.prepare('INSERT INTO site_stats (day, kind, key, count) VALUES (?, ?, ?, 1) ON CONFLICT (day, kind, key) DO UPDATE SET count = count + 1')
+        .bind(day, h.k, String(h.v ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 80)));
+    if (statements.length) await env.DB.batch(statements);
+    return counted;
+  }
+
   // ---------- Public router ----------
 
   async function publicRoute(request, env, url) {
@@ -1020,6 +1040,7 @@ ${emailButton('Confirm subscription', link)}
     }
     if (path === '/stories/api/confirm' && request.method === 'POST') return confirm(request, env, url);
     if (path === '/stories/api/brevo-webhook' && request.method === 'POST') return brevoWebhook(request, env);
+    if (path === '/stories/api/hit') return recordHit(request, env, url);
     if (path === '/stories/api/read') return request.method === 'POST' ? recordRead(request, env, url) : json({error:'Method not allowed.'}, 405);
 
     if (!['GET', 'HEAD'].includes(request.method)) return new Response('Method not allowed', {status:405});

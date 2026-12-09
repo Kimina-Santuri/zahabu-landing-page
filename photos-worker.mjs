@@ -594,6 +594,27 @@ async function serveMedia(env, size, id, {requireApproved}) {
   }});
 }
 
+// Staff Overview (photos.zahabu.co.ke/admin/overview): site numbers (migration 0012) plus what D1 already holds:
+// story reads, newsletter subscribers, enquiries and community photos. ?days=all for the report and CSV.
+async function overviewData(env, url) {
+  const all = url.searchParams.get('days') === 'all';
+  const days = Math.max(1, Math.min(400, Number(url.searchParams.get('days')) || 70));
+  const since = all ? '2000-01-01' : new Date(Date.now() - days * 86400_000).toISOString().slice(0, 10);
+  const q = (sql, ...args) => env.DB.prepare(sql).bind(...args).all().then(r => r.results || []).catch(() => null);
+  const [stats, reads, stories, subscribers, contact, vendors, photos, mixes] = await Promise.all([
+    q('SELECT day, kind, key, count FROM site_stats WHERE day >= ? ORDER BY day', since),
+    q('SELECT r.day, r.story_id AS id, r.reads, s.title FROM story_reads r LEFT JOIN stories s ON s.id = r.story_id WHERE r.day >= ? ORDER BY r.day', since),
+    q("SELECT substr(published_at, 1, 10) AS day, title FROM stories WHERE status = 'published' ORDER BY published_at"),
+    q("SELECT status, substr(coalesce(confirmed_at, created_at), 1, 10) AS day, COUNT(*) AS n FROM subscribers GROUP BY status, day ORDER BY day"),
+    q('SELECT substr(created_at, 1, 10) AS day, reason AS type, COUNT(*) AS n FROM contact_messages GROUP BY day, reason ORDER BY day'),
+    q('SELECT substr(created_at, 1, 10) AS day, vendor_type AS type, COUNT(*) AS n FROM vendor_enquiries GROUP BY day, vendor_type ORDER BY day'),
+    q('SELECT substr(created_at, 1, 10) AS day, status, COUNT(*) AS n FROM community_photos GROUP BY day, status ORDER BY day'),
+    q("SELECT COUNT(*) AS n FROM mixes WHERE status = 'ready'"),
+  ]);
+  return {since, counting:stats !== null, stats:stats || [], reads:reads || [], stories:stories || [], subscribers:subscribers || [],
+    contact:contact || [], vendors:vendors || [], photos:photos || [], mixes:mixes?.[0]?.n || 0};
+}
+
 async function handleAdmin(request, env, url) {
   const email = await accessEmail(request, env);
   if (!email) return new Response('Staff sign-in required.', {status:403});
@@ -616,6 +637,7 @@ async function handleAdmin(request, env, url) {
     return json({email, photos:results.map(row => ({...row, thumb:`/admin/media/thumb/${row.id}.jpg`, full:`/admin/media/full/${row.id}.jpg`}))});
   }
 
+  if (url.pathname === '/admin/api/overview' && request.method === 'GET') return json({email, ...await overviewData(env, url)});
   if (url.pathname === '/admin/api/messages' && request.method === 'GET') return json({email, ...await listMessages(env, url)});
   const messageMatch = url.pathname.match(/^\/admin\/api\/messages\/(contact|vendor)\/([0-9a-f-]{36})\/(done|reopen)$/);
   if (messageMatch) {
@@ -656,6 +678,7 @@ async function handleAdmin(request, env, url) {
   if (request.method !== 'GET') return new Response('Method not allowed', {status:405});
   const assetPath = url.pathname === '/admin' || url.pathname === '/admin/' ? '/admin/index.html'
     : url.pathname === '/admin/messages' ? '/admin/messages.html'
+    : url.pathname === '/admin/overview' ? '/admin/overview.html'
     : url.pathname === '/admin/stories' ? '/admin/stories.html' : url.pathname;
   const asset = PHOTO_ASSETS[assetPath];
   if (!asset) return new Response('Not found', {status:404});
@@ -679,7 +702,7 @@ export default {
       // comms.zahabu.co.ke is the Stories editor's own address (same Access app as photos.zahabu.co.ke/admin).
       if (url.hostname === COMMS_HOST) {
         if (url.pathname === '/' || url.pathname === '/admin/stories') return await handleAdmin(request, env, new URL('/admin/stories', url));
-        if (url.pathname === '/admin' || url.pathname === '/admin/' || url.pathname === '/admin/messages') return Response.redirect(`https://photos.zahabu.co.ke${url.pathname}`, 302);
+        if (url.pathname === '/admin' || url.pathname === '/admin/' || url.pathname === '/admin/messages' || url.pathname === '/admin/overview') return Response.redirect(`https://photos.zahabu.co.ke${url.pathname}`, 302);
         if (url.pathname.startsWith('/admin/')) return await handleAdmin(request, env, url);
         return new Response('Not found', {status:404});
       }

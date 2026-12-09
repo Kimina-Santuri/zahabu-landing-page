@@ -391,6 +391,7 @@ db.exec(await readFile('migrations/0008_stories.sql','utf8'));
 db.exec(await readFile('migrations/0009_story_sections.sql','utf8'));
 db.exec(await readFile('migrations/0010_mixes.sql','utf8'));
 db.exec(await readFile('migrations/0011_story_reads.sql','utf8'));
+db.exec(await readFile('migrations/0012_site_stats.sql','utf8'));
 const mixDir = `/private/tmp/zahabu-verify-mixes-${process.pid}`;
 const brevoCalls = [];
 let brevoFail = null;
@@ -777,6 +778,30 @@ assert.equal((await staff(`/admin/api/stories/${story.id}/unpublish`, {method:'P
 assert.equal((await site('/stories/sundowner-season-and-more')).status, 404);
 assert.equal((await site('/stories/api/read', {method:'POST', headers:{'user-agent':'Mozilla/5.0', 'cf-connecting-ip':'198.51.100.10', origin:'https://zahabu.co.ke'}, body:story.id})).status, 204);
 assert.equal((await (await staff('/admin/api/stories')).json()).stories.find(item => item.id === story.id).reads, 8, 'unpublished stories stop counting');
+// Site numbers (0012) and the staff Overview
+{
+  const browser = {'user-agent':'Mozilla/5.0 (Linux; Android 13) Chrome/120 Mobile', origin:'https://zahabu.co.ke', 'content-type':'text/plain'};
+  const hit = (body, headers=browser) => site('/stories/api/hit', {method:'POST', headers, body:JSON.stringify(body)});
+  assert.equal((await hit([{k:'view', v:'home'}, {k:'visit'}, {k:'device', v:'phone'}, {k:'ref', v:'instagram.com'}, {k:'nonsense', v:'x'}])).status, 204);
+  assert.equal((await hit([{k:'view', v:'home'}, {k:'click', v:'WhatsApp<script>'}])).status, 204);
+  assert.equal((await hit([{k:'view', v:'home'}], {...browser, 'user-agent':'facebookexternalhit/1.1'})).status, 204, 'bots get a quiet 204');
+  assert.equal((await hit([{k:'view', v:'home'}], {...browser, origin:'https://evil.example'})).status, 403, 'other sites refused');
+  assert.equal((await site('/stories/api/hit')).status, 405);
+  assert.equal((await site('/stories/api/hit', {method:'POST', headers:browser, body:'not json'})).status, 400);
+  const rows = db.prepare('SELECT kind, key, count FROM site_stats ORDER BY kind, key').all().map(r => ({...r}));
+  assert.deepEqual(rows, [{kind:'click', key:'WhatsAppscript', count:1}, {kind:'device', key:'phone', count:1}, {kind:'ref', key:'instagram.com', count:1}, {kind:'view', key:'home', count:2}, {kind:'visit', key:'', count:1}], 'counts kept, bots and unknown kinds skipped, markup stripped');
+  assert.equal((await photosWorker.fetch(new Request(photosOrigin+'/admin/api/overview'), {...storiesEnv, LOCAL_DEV:false})).status, 403, 'overview needs sign-in');
+  const ov = await (await staff('/admin/api/overview?days=all')).json();
+  assert.equal(ov.counting, true);
+  assert.equal(ov.stats.find(r => r.kind === 'view' && r.key === 'home').count, 2);
+  assert.ok(Array.isArray(ov.reads) && ov.reads.length > 0 && 'title' in ov.reads[0], 'story reads come with titles');
+  assert.ok(Array.isArray(ov.subscribers) && Array.isArray(ov.contact) && Array.isArray(ov.vendors) && Array.isArray(ov.photos));
+  const page = await staff('/admin/overview');
+  assert.equal(page.status, 200); assert.match(await page.text(), /overview\.js/);
+  assert.equal((await comms('/admin/overview')).headers.get('location'), 'https://photos.zahabu.co.ke/admin/overview', 'comms host sends Overview to photos host');
+  const storyHtml = await (await site('/stories')).text();
+  assert.match(storyHtml, /<script nonce="[^"]+" src="https:\/\/zahabu\.co\.ke\/zahabu-stats\.js" defer><\/script>/, 'stories pages load the counter with the CSP nonce');
+}
 globalThis.fetch = realFetch;
-console.log('Verified stories: staff-only editor API, body checks and escaping, conflicts, publish/unpublish/slugs, public pages, feed, sitemap, photos, double opt-in subscribe, rate limit, newsletter send-once, Brevo webhook, read counter.');
+console.log('Verified stories: staff-only editor API, body checks and escaping, conflicts, publish/unpublish/slugs, public pages, feed, sitemap, photos, double opt-in subscribe, rate limit, newsletter send-once, Brevo webhook, read counter, site numbers and Overview.');
 }
