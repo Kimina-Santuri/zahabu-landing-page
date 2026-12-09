@@ -616,7 +616,7 @@
     <script>
         // Served by the zahabu-photos Worker (photos-worker.mjs, POST /api/vendors); `node preview.mjs` runs it on :5173 locally.
         const isLocal = ["localhost", "127.0.0.1"].includes(location.hostname);
-        const API = isLocal ? (location.port === "5173" ? "" : "http://localhost:5173") : "https://photos.zahabu.co.ke";
+        const API = isLocal ? (location.port === "5173" ? "" : "http://localhost:5173") : "";
         const TURNSTILE_SITE_KEY = isLocal ? "1x00000000000000000000AA" : "0x4AAAAAAFHmoNtXVh4PIyD2";
         const MIN_WORDS = 25;
         const MAX_WORDS = 100;

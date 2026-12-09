@@ -1907,7 +1907,7 @@
             <a class="community-all" href="gallery.html" id="communityAll" hidden>View the full gallery <svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg></a>
         </section>
 
-        <!-- Shown once photos.zahabu.co.ke/api/contact says the email binding is ready; see "Contact form" in AGENTS.md. -->
+        <!-- Shown once zahabu.co.ke/api/contact says the email binding is ready; see "Contact form" in AGENTS.md. -->
         <section class="contact" id="contact" hidden>
             <span class="eyebrow reveal">Contact</span>
             <h2 class="section-title reveal">Get in touch</h2>
@@ -2299,7 +2299,7 @@
 
         const isLocal = ["localhost", "127.0.0.1"].includes(location.hostname);
         // Served by the zahabu-photos Worker (photos-worker.mjs); `node preview.mjs` runs it on :5173 locally.
-        const PHOTO_API = isLocal ? (location.port === "5173" ? "" : "http://localhost:5173") : "https://photos.zahabu.co.ke";
+        const PHOTO_API = isLocal ? (location.port === "5173" ? "" : "http://localhost:5173") : "";
         // Cloudflare Turnstile site key for zahabu.co.ke; locally, Cloudflare's always-pass test key.
         const TURNSTILE_SITE_KEY = isLocal ? "1x00000000000000000000AA" : "0x4AAAAAAFHmoNtXVh4PIyD2";
         // Needs TURNSTILE_SECRET on the zahabu-photos Worker, or every upload fails the spam check. False hides the Community section and nav link.

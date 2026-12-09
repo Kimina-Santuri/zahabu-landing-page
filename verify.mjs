@@ -173,8 +173,8 @@ assert.deepEqual(sent[0].replyTo, {email:'achieng@example.com', name:'Achieng Bc
 assert.ok(!/[\r\n]/.test(sent[0].subject), 'no newlines in the subject');
 assert.ok(sent[0].text.includes('Event date: -') && sent[0].text.includes(longMessage));
 assert.ok(contactRows()[0].emailed_at && !contactRows()[0].email_error);
-assert.ok(sent[0].text.endsWith(`All website messages (staff sign-in with Zoho): ${photosOrigin}/admin/messages\n`), 'contact email links to the Messages page');
-assert.ok(sent[0].html.includes(`${photosOrigin}/admin/messages`) && sent[0].html.includes('New website enquiry'), 'contact email has a styled HTML version');
+assert.ok(sent[0].text.endsWith(`All website messages (staff sign-in with Zoho): https://admin.zahabu.co.ke/messages\n`), 'contact email links to the Messages page');
+assert.ok(sent[0].html.includes(`https://admin.zahabu.co.ke/messages`) && sent[0].html.includes('New website enquiry'), 'contact email has a styled HTML version');
 assert.ok(sent[0].html.includes('https://wa.me/254700000000'), 'WhatsApp button uses the international number');
 
 assert.equal((await contact(contactForm({name:'FAIL test'}), contactEnv, 'https://zahabu.co.ke', '198.51.100.8')).status, 502, 'email failure is reported');
@@ -229,10 +229,10 @@ assert.equal(vendorRow.photo_count, 2);
 assert.equal(vendorRow.nights, 'Sundays');
 assert.ok(sent[0].text.includes('Days: Sundays'));
 assert.ok(vendorRow.emailed_at && !vendorRow.email_error);
-assert.ok(sent[0].text.includes(`${photosOrigin}/admin/vendors/${vendorRow.id}`) && sent[0].text.includes('Needs electricity: Yes'));
+assert.ok(sent[0].text.includes(`https://admin.zahabu.co.ke/admin/vendors/${vendorRow.id}`) && sent[0].text.includes('Needs electricity: Yes'));
 assert.equal(bucket.size, bucketBefore + 2);
-assert.ok(sent[0].text.endsWith(`${photosOrigin}/admin/messages\n`), 'vendor email links to the Messages page');
-assert.ok(sent[0].html.includes(`${photosOrigin}/admin/vendors/${vendorRow.id}`) && sent[0].html.includes('View 2 photos'), 'vendor HTML email links to its photos');
+assert.ok(sent[0].text.endsWith(`https://admin.zahabu.co.ke/messages\n`), 'vendor email links to the Messages page');
+assert.ok(sent[0].html.includes(`https://admin.zahabu.co.ke/admin/vendors/${vendorRow.id}`) && sent[0].html.includes('View 2 photos'), 'vendor HTML email links to its photos');
 assert.ok(!hasText(bucket.get(`vendors/${vendorRow.id}/0.jpg`), 'GPS'), 'vendor photos are stripped of metadata');
 
 const sponsorOk = await vendor(vendorForm({vendor_type:'Partnership', power:'Yes', nightsList:['Sundays']}));
@@ -841,6 +841,14 @@ assert.equal((await (await staff('/admin/api/stories')).json()).stories.find(ite
   assert.equal((await worker.fetch(new Request('https://tracker.zahabu.co.ke/tracker.html'), env)).status, 200, 'tracker unchanged before ADMIN_LIVE');
   assert.equal((await worker.fetch(new Request('https://tracker-view.zahabu.co.ke/'), {...env, ADMIN_LIVE:'1'})).status, 200, 'public viewer stays');
   assert.equal((await inventoryWorker.fetch(new Request(invOrigin+'/'), {...inventoryEnv, ADMIN_LIVE:'1'})).headers.get('location'), A+'/inventory/');
+  // The public site now calls zahabu.co.ke/api/* and /media/* (same origin)
+  const site = (path, init={}) => photosWorker.fetch(new Request('https://zahabu.co.ke'+path, init), storiesEnv);
+  assert.equal((await site('/api/contact')).status, 200, 'contact readiness on zahabu.co.ke');
+  assert.equal((await site('/api/photos')).status, 200, 'gallery on zahabu.co.ke');
+  assert.match((await (await site('/api/photos')).text()), /"photos"/);
+  assert.equal((await site('/media/thumb/00000000-0000-0000-0000-000000000000.jpg')).status, 404, 'unknown photo 404s');
+  assert.equal((await site('/admin/messages')).status, 404, 'no staff pages on zahabu.co.ke');
+  assert.equal((await site('/api/vendors', {method:'POST', headers:{origin:'https://evil.example'}, body:new FormData()})).status, 403, 'other sites still refused');
 }
 globalThis.fetch = realFetch;
 console.log('Verified stories: staff-only editor API, body checks and escaping, conflicts, publish/unpublish/slugs, public pages, feed, sitemap, photos, double opt-in subscribe, rate limit, newsletter send-once, Brevo webhook, read counter, site numbers, Overview and admin.zahabu.co.ke.');

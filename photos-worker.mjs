@@ -299,7 +299,7 @@ ${subtitle ? `<p style="margin:6px 0 0;font-size:16px;color:#3d4640;">${escapeHt
 <tr><td style="padding:18px 28px 0;"><div style="padding:18px 20px;border-radius:12px;background:#f3f5f2;font-size:15px;line-height:1.65;color:#141814;">${escapeHtml(message).replace(/\n/g, '<br>')}</div></td></tr>
 ${extra}
 <tr><td style="padding:26px 28px 28px;">
-<p style="margin:0 0 14px;padding-top:18px;border-top:1px solid #dde3de;"><a href="${origin}/admin/messages" style="color:#2f5d3a;font-size:14px;">Open all website messages &rarr;</a></p>
+<p style="margin:0 0 14px;padding-top:18px;border-top:1px solid #dde3de;"><a href="${origin}/messages" style="color:#2f5d3a;font-size:14px;">Open all website messages &rarr;</a></p>
 <p style="margin:0;font-size:12px;line-height:1.6;color:#5f6a63;">${escapeHtml(footer)} Staff pages ask you to sign in with Zoho.</p>
 </td></tr>
 </table></td></tr></table></body></html>`;
@@ -346,7 +346,7 @@ export function contactEmail(fields, env, origin) {
 }
 
 // Footer line on every email to info@: the staff Messages page lists both forms with Mark done.
-const messagesLink = origin => `All website messages (staff sign-in with Zoho): ${origin}/admin/messages\n`;
+const messagesLink = origin => `All website messages (staff sign-in with Zoho): ${origin}/messages\n`;
 
 async function submitContact(request, env, url) {
   const cors = corsHeaders(request, env);
@@ -376,7 +376,7 @@ async function submitContact(request, env, url) {
   await env.DB.prepare('INSERT INTO contact_messages (id, name, email, phone, reason, event_date, message, ip_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(id, fields.name, fields.email, fields.phone, fields.reason, fields.eventDate || null, fields.message, ipHash, new Date().toISOString()).run();
   try {
-    await env.CONTACT_EMAIL.send(contactEmail(fields, env, url.origin));
+    await env.CONTACT_EMAIL.send(contactEmail(fields, env, STAFF_ORIGIN));
   } catch (sendError) {
     console.error('Contact email failed', JSON.stringify({id, code:sendError?.code, message:String(sendError?.message || sendError)}));
     await env.DB.prepare('UPDATE contact_messages SET email_error = ? WHERE id = ?').bind(String(sendError?.code || sendError?.message || 'send failed').slice(0, 200), id).run();
@@ -511,7 +511,7 @@ async function submitVendor(request, env, url) {
   await env.DB.prepare('INSERT INTO vendor_enquiries (id, vendor_type, business, name, email, phone, links, nights, power, message, photo_count, ip_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .bind(id, fields.type, fields.business, fields.name, fields.email, fields.phone, fields.links, fields.nights.join(', '), fields.power, fields.message, photos.length, ipHash, new Date().toISOString()).run();
   try {
-    await env.CONTACT_EMAIL.send(vendorEmail(fields, id, photos.length, env, url.origin));
+    await env.CONTACT_EMAIL.send(vendorEmail(fields, id, photos.length, env, STAFF_ORIGIN));
   } catch (sendError) {
     console.error('Vendor email failed', JSON.stringify({id, code:sendError?.code, message:String(sendError?.message || sendError)}));
     await env.DB.prepare('UPDATE vendor_enquiries SET email_error = ? WHERE id = ?').bind(String(sendError?.code || sendError?.message || 'send failed').slice(0, 200), id).run();
@@ -693,6 +693,8 @@ async function handleAdmin(request, env, url) {
 }
 
 const COMMS_HOST = 'comms.zahabu.co.ke';
+// Staff links in emails point here.
+const STAFF_ORIGIN = 'https://admin.zahabu.co.ke';
 // admin.zahabu.co.ke: every staff tool at one address, behind the same Access app as photos.zahabu.co.ke/admin
 // (one Zoho sign-in). Pages: / (Overview), /stories, /photos, /messages, /tracker/, /inventory/. The tracker and
 // inventory are their own Workers, reached through service bindings (TRACKER, INVENTORY) with the /tracker or
@@ -742,7 +744,10 @@ export default {
         return new Response('Not found', {status:404});
       }
       if (url.hostname === 'photos.zahabu.co.ke' && url.pathname === '/admin/stories') return Response.redirect(`https://${COMMS_HOST}/`, 302);
-      if (url.hostname !== 'photos.zahabu.co.ke' && url.hostname.endsWith('zahabu.co.ke')) return new Response('Not found', {status:404});
+      // The public site calls zahabu.co.ke/api/* and /media/* (routes on this Worker); photos.zahabu.co.ke is the old address.
+      const siteHost = url.hostname === 'zahabu.co.ke' || url.hostname === 'www.zahabu.co.ke';
+      if (siteHost && !url.pathname.startsWith('/api/') && !url.pathname.startsWith('/media/')) return new Response('Not found', {status:404});
+      if (!siteHost && url.hostname !== 'photos.zahabu.co.ke' && url.hostname.endsWith('zahabu.co.ke')) return new Response('Not found', {status:404});
       if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) return await handleAdmin(request, env, url);
 
       if (url.pathname === '/api/photos') {

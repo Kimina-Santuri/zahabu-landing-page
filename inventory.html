@@ -134,15 +134,24 @@
       .log time { grid-column:1 / -1; }
     }
   </style>
+  <style id="staff-skin">
+    /* Same look as the other staff pages (Overview, Messages...): plain header and menu, white panels, no garden photo. */
+    :root { --glass:#fff; --glass-strong:#fff; --glass-border:rgba(20,24,20,.16); }
+    body { background:#f3f5f2 !important; animation:none !important; }
+    .bg-photo, .bg-overlay { display:none !important; }
+    * { -webkit-backdrop-filter:none !important; backdrop-filter:none !important; }
+    .staffbar { display:flex; align-items:center; gap:16px; flex-wrap:wrap; padding:20px clamp(16px, 4vw, 40px); background:#fff; border-bottom:1px solid rgba(20,24,20,.16); margin-bottom:8px; }
+    .staffbar img { width:96px; height:auto; display:block; }
+    .snav { display:flex; gap:6px; margin-right:auto; flex-wrap:wrap; }
+    .snav a { padding:8px 14px; border-radius:999px; font:12px/1.5 Futura, Arial, sans-serif; letter-spacing:.14em; text-transform:uppercase; text-decoration:none; color:#141814; }
+    .snav a[aria-current="page"] { background:#141814; color:#fff; }
+    .staffbar .who { font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:#5f6a63; }
+  </style>
 </head>
 <body>
-  <nav class="staffmenu" aria-label="Staff tools" style="display:flex;flex-wrap:wrap;gap:4px;justify-content:center;padding:8px 12px;background:#141814;font:12px/1 Futura,Arial,sans-serif;letter-spacing:.14em;text-transform:uppercase;position:relative;z-index:5"><a href="https://admin.zahabu.co.ke/" style="color:#fff;text-decoration:none;padding:7px 12px;border-radius:999px;">Overview</a><a href="https://admin.zahabu.co.ke/stories" style="color:#fff;text-decoration:none;padding:7px 12px;border-radius:999px;">Stories</a><a href="https://admin.zahabu.co.ke/photos" style="color:#fff;text-decoration:none;padding:7px 12px;border-radius:999px;">Photos</a><a href="https://admin.zahabu.co.ke/messages" style="color:#fff;text-decoration:none;padding:7px 12px;border-radius:999px;">Messages</a><a href="https://admin.zahabu.co.ke/tracker/" style="color:#fff;text-decoration:none;padding:7px 12px;border-radius:999px;">Tracker</a><a href="https://admin.zahabu.co.ke/inventory/" style="color:#fff;text-decoration:none;padding:7px 12px;border-radius:999px;background:#2f5d3a;" aria-current="page">Inventory</a></nav>
   <div class="bg-photo" aria-hidden="true"></div>
   <div class="bg-overlay" aria-hidden="true"></div>
-  <header>
-    <a href="https://zahabu.co.ke" aria-label="Zahabu home"><img src="logo.png" alt="Zahabu" width="721" height="140"></a>
-    <span class="who" id="who"></span>
-  </header>
+  <header class="staffbar"><img src="logo.png" alt="Zahabu"><nav class="snav"><a href="https://admin.zahabu.co.ke/">Overview</a><a href="https://admin.zahabu.co.ke/stories">Stories</a><a href="https://admin.zahabu.co.ke/photos">Photos</a><a href="https://admin.zahabu.co.ke/messages">Messages</a><a href="https://admin.zahabu.co.ke/tracker/">Tracker</a><a href="https://admin.zahabu.co.ke/inventory/" aria-current="page">Inventory</a></nav><span class="who" id="who"></span></header>
   <main>
     <div class="title-row">
       <div><span class="eyebrow">Zahabu Culture Garden</span><h1>Equipment</h1></div>

@@ -452,7 +452,7 @@
     <script>
         const isLocal = ["localhost", "127.0.0.1"].includes(location.hostname);
         // Same photos Worker as index.html's Community section; `node preview.mjs` runs it on :5173 locally.
-        const PHOTO_API = isLocal ? (location.port === "5173" ? "" : "http://localhost:5173") : "https://photos.zahabu.co.ke";
+        const PHOTO_API = isLocal ? (location.port === "5173" ? "" : "http://localhost:5173") : "";
 
         const gallery = document.getElementById("gallery");
         const notice = document.getElementById("notice");

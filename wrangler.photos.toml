@@ -12,6 +12,10 @@ routes = [
   { pattern = "admin.zahabu.co.ke", custom_domain = true },   # every staff tool (photos, messages, stories, overview, tracker, inventory); same Access app as photos
   { pattern = "zahabu.co.ke/stories*", zone_name = "zahabu.co.ke" },
   { pattern = "www.zahabu.co.ke/stories*", zone_name = "zahabu.co.ke" },
+  { pattern = "zahabu.co.ke/api/*", zone_name = "zahabu.co.ke" },     # public forms and photo gallery (was photos.zahabu.co.ke/api/...)
+  { pattern = "www.zahabu.co.ke/api/*", zone_name = "zahabu.co.ke" },
+  { pattern = "zahabu.co.ke/media/*", zone_name = "zahabu.co.ke" },   # approved community photos
+  { pattern = "www.zahabu.co.ke/media/*", zone_name = "zahabu.co.ke" },
 ]
 
 [[d1_databases]]
@@ -46,7 +50,7 @@ service = "zahabu-inventory"
 
 [vars]
 # "1" once admin.zahabu.co.ke is in the photos Access app: old staff addresses then forward to it.
-ADMIN_LIVE = "0"
+ADMIN_LIVE = "1"
 CONTACT_FROM = "website@mail.zahabu.co.ke"
 ALLOWED_ORIGINS = "https://zahabu.co.ke,https://www.zahabu.co.ke"
 # From Zero Trust > Access > Applications (the "photos admin" app): team domain and Application Audience (AUD) tag.
