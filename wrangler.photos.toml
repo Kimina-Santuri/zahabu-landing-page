@@ -6,9 +6,9 @@ compatibility_date = "2026-09-16"
 workers_dev = false
 preview_urls = false
 # zahabu.co.ke itself is GitHub Pages behind Cloudflare's proxy; only /stories* is sent to this Worker (stories.mjs).
+# photos.zahabu.co.ke and comms.zahabu.co.ke retired 2026-12-09 (staff → admin.zahabu.co.ke, public → zahabu.co.ke/api, /media).
+# Wrangler never detaches custom domains: they were removed in the dashboard.
 routes = [
-  { pattern = "photos.zahabu.co.ke", custom_domain = true },
-  { pattern = "comms.zahabu.co.ke", custom_domain = true },   # Stories editor; covered by the same Access app as photos.zahabu.co.ke/admin
   { pattern = "admin.zahabu.co.ke", custom_domain = true },   # every staff tool (photos, messages, stories, overview, tracker, inventory); same Access app as photos
   { pattern = "zahabu.co.ke/stories*", zone_name = "zahabu.co.ke" },
   { pattern = "www.zahabu.co.ke/stories*", zone_name = "zahabu.co.ke" },

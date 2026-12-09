@@ -5,7 +5,8 @@ main = "inventory-worker.mjs"
 compatibility_date = "2026-09-16"
 workers_dev = false
 preview_urls = false
-routes = [{ pattern = "inventory.zahabu.co.ke", custom_domain = true }]
+# No address of its own since 2026-12-09: served only at admin.zahabu.co.ke/inventory/ (photos Worker, service binding).
+routes = []
 
 [[d1_databases]]
 binding = "DB"
