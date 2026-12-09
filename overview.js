@@ -97,23 +97,24 @@
     s.topCountries = [...s.countries].sort((a, b) => b[1] - a[1]);
     return s;
   }
-  function cfSection(c, from, to, bk) {
-    if (!c) return '<section class="card"><h2>Cloudflare</h2><p class="none">Cloudflare’s numbers couldn’t be loaded just now. Try Refresh.</p></section>';
-    if (!c.configured && !c.days.length) return '<section class="card"><h2>Cloudflare <small>not connected yet</small></h2><p class="none">Cloudflare’s own numbers for zahabu.co.ke (all traffic, countries, threats blocked) appear here once the analytics token is added to the photos Worker (see “Cloudflare numbers” in AGENTS.md).</p></section>';
-    const s = cfSum(c, from, to);
-    const first = c.days[0]?.day;
+  // Cloudflare cards: traffic (sits beside the site's own visitors) and countries (beside "where visitors come from").
+  function cfCards(c, from, to, bk) {
+    const head = '<span class="src">Cloudflare · all traffic</span>';
+    if (!c) return {traffic: `<section class="card">${head}<h2>Cloudflare</h2><p class="none">Cloudflare’s numbers couldn’t be loaded just now. Try Refresh.</p></section>`, countries: ''};
+    if (!c.configured && !c.days.length) return {traffic: `<section class="card">${head}<h2>Cloudflare <small>not connected yet</small></h2><p class="none">Cloudflare’s own numbers for zahabu.co.ke appear here once the analytics token is added to the photos Worker (see “Cloudflare numbers” in AGENTS.md).</p></section>`, countries: ''};
+    const s = cfSum(c, from, to), first = c.days[0]?.day;
     const series = bk.list.map(([a, b]) => sumIn(s.days, a, b, x => x.uniques));
-    return `<section class="card cf"><h2>Cloudflare: all traffic to zahabu.co.ke <small>${esc(label())}${c.error ? ' · ' + esc(c.error) : ''}</small></h2>
+    const traffic = `<section class="card cf">${head}<h2>Unique visitors per ${bk.unit} <small>${esc(label())}${c.error ? ' · ' + esc(c.error) : ''}</small></h2>
       ${s.days.length ? `<div class="tiles mini">
         <div class="tile"><small>Unique visitors</small><b>${n(s.uniques)}</b><span>each day, added up</span></div>
         <div class="tile"><small>Page views</small><b>${n(s.pageViews)}</b></div>
-        <div class="tile"><small>Requests</small><b>${n(s.requests)}</b><span>${s.requests ? Math.round(s.cached / s.requests * 100) + '% served from cache' : ''}</span></div>
+        <div class="tile"><small>Requests</small><b>${n(s.requests)}</b><span>${s.requests ? Math.round(s.cached / s.requests * 100) + '% from cache' : ''}</span></div>
         <div class="tile"><small>Data served</small><b>${gb(s.bytes)}</b></div>
         <div class="tile"><small>Threats blocked</small><b>${n(s.threats)}</b></div>
-      </div>
-      <h3>Unique visitors per ${bk.unit}</h3>${chart(series, bk, 'Cloudflare unique visitors')}
-      <h3>Countries <small>requests</small></h3>${bars(s.topCountries.slice(0, 10).map(([k, v]) => [esc(regionName(k)), v]))}` : '<p class="none">No Cloudflare numbers for this period.</p>'}
-      <p class="note">Cloudflare sees every device that reaches zahabu.co.ke, including search engines, bots and link previews, so its counts are higher than the site’s own visitor count above. Days follow UTC (Nairobi minus 3 hours). ${first && range.key === 'all' ? `Cloudflare numbers start on ${esc(long(first))}.` : ''} Cloudflare keeps one year; a copy is saved every night so older months stay available.</p></section>`;
+      </div>${chart(series, bk, 'Cloudflare unique visitors')}` : '<p class="none">No Cloudflare numbers for this period.</p>'}
+      <p class="note">Every device that reaches zahabu.co.ke, including search engines and bots, so it’s higher than the site’s own count. Days follow UTC.${first && range.key === 'all' ? ` Starts ${esc(long(first))}.` : ''} Saved nightly, so it outlives Cloudflare’s one-year limit.</p></section>`;
+    const countries = s.days.length ? `<section class="card"><span class="src">Cloudflare · all traffic</span><h2>Countries <small>requests · ${esc(label())}</small></h2>${bars(s.topCountries.slice(0, 8).map(([k, v]) => [esc(regionName(k)), v]))}</section>` : '';
+    return {traffic, countries};
   }
 
   // ---------- Page ----------
@@ -143,6 +144,7 @@
     const L = esc(label());
     const showToday = to === T;
     const todayRows = clip(d, T, T);
+    const cf = cfCards(c, from, to, bk);
     $('out').innerHTML = `
       ${d.counting ? '' : '<div class="warn">Website visits aren’t being counted yet: the database update (migration 0012) hasn’t been applied. Everything else below works.</div>'}
       <div class="tiles">
@@ -152,18 +154,29 @@
         <div class="tile"><small>Newsletter subscribers</small><b>${n(confirmedAll(d))}</b><span>${newSubs ? `+${n(newSubs)} in this period` : 'confirmed, all time'}</span></div>
         <div class="tile"><small>Enquiries, ${L}</small><b>${n(enq)}</b><span>contact and vendor forms</span></div>
       </div>
-      <section class="card"><h2>Visitors per ${bk.unit} <small>${L} · ${n(v)} visitors, ${n(t.stat('view'))} pages</small></h2>${chart(visits, bk, 'Visitors')}</section>
+      <div class="pair">
+        <section class="card"><span class="src">Zahabu’s own count · people</span><h2>Visitors per ${bk.unit} <small>${L}</small></h2>
+          <div class="tiles mini">
+            <div class="tile"><small>Visitors</small><b>${n(v)}</b><span>one browser, once a day</span></div>
+            <div class="tile"><small>Pages viewed</small><b>${n(t.stat('view'))}</b></div>
+            <div class="tile"><small>On phones</small><b>${phone + computer ? Math.round(phone / (phone + computer) * 100) + '%' : '–'}</b></div>
+            <div class="tile"><small>Taps</small><b>${n(t.stat('click'))}</b><span>menus, WhatsApp, maps…</span></div>
+            <div class="tile"><small>Mixes started</small><b>${n(t.stat('play'))}</b></div>
+          </div>${chart(visits, bk, 'Visitors')}
+          <p class="note">Counted by the site itself: no bots, no staff pages, nothing personal. Counting began in December 2026.</p></section>
+        ${cf.traffic}
+      </div>
       <div class="grid">
         <section class="card"><h2>Most visited pages <small>${L}</small></h2>${bars(t.group(cur.stats.filter(x => x.kind === 'view'), x => esc(PAGES[x.key] || x.key)))}</section>
         <section class="card"><h2>Where visitors come from <small>${L}</small></h2>${bars(t.group(cur.stats.filter(x => x.kind === 'ref'), x => esc(x.key === 'direct' ? 'Typed in, an app or a saved link' : x.key)).slice(0, 8))}
           ${phone + computer ? `<div class="split"><span style="width:${Math.round(phone / (phone + computer) * 100)}%"></span></div><p class="meta">${Math.round(phone / (phone + computer) * 100)}% on phones · ${Math.round(computer / (phone + computer) * 100)}% on computers</p>` : ''}</section>
+        ${cf.countries}
         <section class="card"><h2>What people tap <small>${L}</small></h2>${bars(t.group(cur.stats.filter(x => x.kind === 'click'), x => esc(x.key)).slice(0, 10))}</section>
         <section class="card"><h2>Most-read stories <small>${L}</small></h2>${bars(t.group(cur.reads, x => esc(x.title || 'A removed story'), x => x.reads).slice(0, 8))}</section>
         <section class="card"><h2>Enquiries by type <small>${L}</small></h2>${bars([...t.group(cur.vendors, x => esc('Vendor: ' + x.type), x => x.n), ...t.group(cur.contact, x => esc(x.type), x => x.n)].sort((a, b) => b[1] - a[1]))}</section>
         <section class="card"><h2>Community and mixes <small>${L}</small></h2>
           <ol class="bars"><li><span>Photos shared by visitors</span><b>${n(t.rows(cur.photos))}</b></li><li><span>…approved and published</span><b>${n(t.rows(cur.photos, x => x.status === 'approved'))}</b></li><li><span>Mixes started in stories</span><b>${n(t.stat('play'))}</b></li><li><span>Stories published</span><b>${n(cur.stories.length)}</b></li><li><span>Mixes online now</span><b>${n(d.mixes)}</b></li></ol></section>
       </div>
-      ${cfSection(c, from, to, bk)}
       <p class="note">The site’s own numbers keep daily totals only: no cookies, no IP addresses, nothing that identifies a person. A visitor is one browser’s first visit of the day; crawlers and link previews aren’t counted, and neither are staff pages. A story read is someone with the story open on screen for 10 seconds (once per person per story per day).</p>`;
   }
 

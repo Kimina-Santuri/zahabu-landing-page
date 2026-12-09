@@ -51,7 +51,13 @@
     .dates input { font:14px Futura, Arial, sans-serif; padding:6px 10px; border:1px solid var(--line); border-radius:10px; background:var(--paper); margin-left:4px; }
     .card h3 { font-weight:normal; font-size:12px; letter-spacing:.14em; text-transform:uppercase; margin:18px 0 8px; }
     .card h3 small { letter-spacing:0; text-transform:none; color:var(--muted); font-size:12px; margin-left:4px; }
-    .tiles.mini { margin:12px 0 4px; }
+    .tiles.mini { margin:12px 0 4px; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:8px; }
+    .tiles.mini .tile { padding:12px 14px; } .tiles.mini .tile b { font-size:26px; }
+    /* Site's own count and Cloudflare, side by side (stacked on phones) */
+    .pair { display:grid; grid-template-columns:1fr 1fr; gap:16px; align-items:stretch; }
+    .pair > .card { display:flex; flex-direction:column; } .pair .chart { margin-top:auto; }
+    .card .src { align-self:flex-start; display:inline-block; font-size:10px; letter-spacing:.14em; text-transform:uppercase; padding:3px 9px; border-radius:999px; background:var(--soft); color:var(--muted); margin-bottom:8px; }
+    @media (max-width:860px) { .pair { grid-template-columns:1fr; } }
     .tiles.mini .tile { background:var(--soft); border-color:transparent; }
     .tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin-bottom:22px; }
     .tile { background:var(--paper); border:1px solid var(--line); border-radius:14px; padding:16px 18px; }
