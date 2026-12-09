@@ -37,9 +37,11 @@ if (!db.prepare('SELECT name FROM _local_migrations WHERE name = ?').get('0009_s
 db.exec(await readFile('migrations/0010_mixes.sql','utf8'));
 db.exec(await readFile('migrations/0011_story_reads.sql','utf8'));
 db.exec(await readFile('migrations/0012_site_stats.sql','utf8'));
+db.exec(await readFile('migrations/0013_cloudflare_daily.sql','utf8'));
 const env={DB:localD1(db)};
 // Turnstile's published test secret always passes; LOCAL_DEV skips Cloudflare Access for /admin.
-const photosEnv={DB:localD1(db),PHOTOS:localR2('/private/tmp/zahabu-photos-preview'),MIXES:localR2('/private/tmp/zahabu-mixes-preview'),LOCAL_DEV:true,TURNSTILE_SECRET:'1x0000000000000000000000000000000AA',ALLOWED_ORIGINS:'http://localhost:5173,http://localhost:8123',
+// CF_ANALYTICS_TOKEN in the environment (optional) shows real Cloudflare numbers on the local Overview.
+const photosEnv={...(process.env.CF_ANALYTICS_TOKEN?{CF_ANALYTICS_TOKEN:process.env.CF_ANALYTICS_TOKEN,CF_ZONE_ID:'2618ce8e46c1052c45fc5a508026b58a'}:{}),DB:localD1(db),PHOTOS:localR2('/private/tmp/zahabu-photos-preview'),MIXES:localR2('/private/tmp/zahabu-mixes-preview'),LOCAL_DEV:true,TURNSTILE_SECRET:'1x0000000000000000000000000000000AA',ALLOWED_ORIGINS:'http://localhost:5173,http://localhost:8123',
   // Contact form emails are printed here instead of sent.
   CONTACT_FROM:'website@mail.zahabu.co.ke',CONTACT_EMAIL:{send:async message=>console.log('Contact email (not sent):',JSON.stringify(message,null,2))},
   // Stories: pages link to this server, and Brevo calls are printed (emails saved as HTML files to look at) instead of sent.

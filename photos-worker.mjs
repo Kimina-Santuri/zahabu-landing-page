@@ -601,7 +601,8 @@ async function serveMedia(env, size, id, {requireApproved}) {
 async function overviewData(env, url) {
   const all = url.searchParams.get('days') === 'all';
   const days = Math.max(1, Math.min(400, Number(url.searchParams.get('days')) || 70));
-  const since = all ? '2000-01-01' : new Date(Date.now() - days * 86400_000).toISOString().slice(0, 10);
+  const fromParam = url.searchParams.get('from') || '';
+  const since = /^\d{4}-\d{2}-\d{2}$/.test(fromParam) ? fromParam : all ? '2000-01-01' : new Date(Date.now() - days * 86400_000).toISOString().slice(0, 10);
   const q = (sql, ...args) => env.DB.prepare(sql).bind(...args).all().then(r => r.results || []).catch(() => null);
   const [stats, reads, stories, subscribers, contact, vendors, photos, mixes] = await Promise.all([
     q('SELECT day, kind, key, count FROM site_stats WHERE day >= ? ORDER BY day', since),
@@ -615,6 +616,59 @@ async function overviewData(env, url) {
   ]);
   return {since, counting:stats !== null, stats:stats || [], reads:reads || [], stories:stories || [], subscribers:subscribers || [],
     contact:contact || [], vendors:vendors || [], photos:photos || [], mixes:mixes?.[0]?.n || 0};
+}
+
+// ---------- Cloudflare's own numbers for zahabu.co.ke (zone analytics; the free plan answers for one year back) ----------
+// Needs CF_ANALYTICS_TOKEN (secret: an API token with Zone → Analytics → Read for zahabu.co.ke) and CF_ZONE_ID (var).
+// Every answer is copied into D1 (cf_daily, migration 0013) so the history outlives Cloudflare's window; the nightly
+// cron keeps the copy current even when nobody opens the Overview, and fills the whole year the first time.
+const CF_QUERY = 'query($z:String!,$a:Date!,$b:Date!){viewer{zones(filter:{zoneTag:$z}){httpRequests1dGroups(limit:400,filter:{date_geq:$a,date_leq:$b},orderBy:[date_ASC]){dimensions{date} sum{requests pageViews bytes cachedRequests threats countryMap{clientCountryName requests}} uniq{uniques}}}}}';
+const isoDay = t => new Date(t).toISOString().slice(0, 10);
+const cfConfigured = env => Boolean(env.CF_ANALYTICS_TOKEN && env.CF_ZONE_ID);
+export async function cloudflareFetch(env, from, to) {
+  const earliest = isoDay(Date.now() - 363 * 86400_000);
+  const a = from < earliest ? earliest : from;
+  if (a > to) return [];
+  const response = await fetch('https://api.cloudflare.com/client/v4/graphql', {method:'POST',
+    headers:{authorization:`Bearer ${env.CF_ANALYTICS_TOKEN}`, 'content-type':'application/json'},
+    body:JSON.stringify({query:CF_QUERY, variables:{z:env.CF_ZONE_ID, a, b:to}})});
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || data.errors?.length) throw new Error(`Cloudflare analytics ${response.status} ${JSON.stringify(data.errors || '').slice(0, 300)}`);
+  return (data.data?.viewer?.zones?.[0]?.httpRequests1dGroups || []).map(g => ({
+    day:g.dimensions.date, requests:g.sum.requests || 0, pageViews:g.sum.pageViews || 0, uniques:g.uniq?.uniques || 0,
+    bytes:g.sum.bytes || 0, cached:g.sum.cachedRequests || 0, threats:g.sum.threats || 0,
+    countries:Object.fromEntries((g.sum.countryMap || []).filter(c => /^[A-Z]{2}$/.test(c.clientCountryName || '')).map(c => [c.clientCountryName, c.requests])),
+  }));
+}
+async function cloudflareStore(env, days) {
+  if (!days.length) return;
+  const now = new Date().toISOString();
+  await env.DB.batch(days.map(x => env.DB.prepare(`INSERT INTO cf_daily (day, requests, page_views, uniques, bytes, cached, threats, countries, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(day) DO UPDATE SET requests = excluded.requests, page_views = excluded.page_views, uniques = excluded.uniques, bytes = excluded.bytes,
+    cached = excluded.cached, threats = excluded.threats, countries = excluded.countries, updated_at = excluded.updated_at`)
+    .bind(x.day, x.requests, x.pageViews, x.uniques, x.bytes, x.cached, x.threats, JSON.stringify(x.countries), now)));
+}
+async function cloudflareData(env, url) {
+  const dayRe = /^\d{4}-\d{2}-\d{2}$/, today = isoDay(Date.now());
+  const from = dayRe.test(url.searchParams.get('from') || '') ? url.searchParams.get('from') : '2000-01-01';
+  const toParam = url.searchParams.get('to') || '';
+  const to = dayRe.test(toParam) && toParam < today ? toParam : today;
+  let live = [], error = null;
+  if (cfConfigured(env)) {
+    try { live = await cloudflareFetch(env, from, to); await cloudflareStore(env, live).catch(e => console.error('Cloudflare copy', e)); }
+    catch (e) { console.error(e); error = 'Cloudflare didn’t answer, so this is the saved copy'; }
+  }
+  const stored = await env.DB.prepare('SELECT day, requests, page_views AS pageViews, uniques, bytes, cached, threats, countries FROM cf_daily WHERE day >= ? AND day <= ? ORDER BY day')
+    .bind(from, to).all().then(r => r.results || []).catch(() => []);
+  const byDay = new Map(stored.map(r => { let countries = {}; try { countries = JSON.parse(r.countries || '{}'); } catch {} return [r.day, {...r, countries}]; }));
+  live.forEach(x => byDay.set(x.day, x));
+  return {configured:cfConfigured(env), error, from, to, days:[...byDay.values()].sort((a, b) => a.day.localeCompare(b.day))};
+}
+export async function cloudflareNightly(env) {
+  if (!cfConfigured(env)) return;
+  const have = await env.DB.prepare('SELECT COUNT(*) AS n FROM cf_daily').first().catch(() => ({n:0}));
+  const from = (have?.n || 0) < 30 ? '2000-01-01' : isoDay(Date.now() - 7 * 86400_000);
+  await cloudflareStore(env, await cloudflareFetch(env, from, isoDay(Date.now())));
 }
 
 async function handleAdmin(request, env, url) {
@@ -640,6 +694,7 @@ async function handleAdmin(request, env, url) {
   }
 
   if (url.pathname === '/admin/api/overview' && request.method === 'GET') return json({email, ...await overviewData(env, url)});
+  if (url.pathname === '/admin/api/cloudflare' && request.method === 'GET') return json(await cloudflareData(env, url));
   if (url.pathname === '/admin/api/messages' && request.method === 'GET') return json({email, ...await listMessages(env, url)});
   const messageMatch = url.pathname.match(/^\/admin\/api\/messages\/(contact|vendor)\/([0-9a-f-]{36})\/(done|reopen)$/);
   if (messageMatch) {
@@ -780,5 +835,9 @@ export default {
       console.error('Community photos error', error);
       return json({error:'Something went wrong. Please try again.'}, 503, corsHeaders(request, env));
     }
+  },
+  // Nightly (00:15 Nairobi): copy Cloudflare's numbers for zahabu.co.ke into D1.
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(cloudflareNightly(env).catch(error => console.error('Cloudflare nightly copy', error)));
   }
 };

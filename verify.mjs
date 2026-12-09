@@ -392,6 +392,7 @@ db.exec(await readFile('migrations/0009_story_sections.sql','utf8'));
 db.exec(await readFile('migrations/0010_mixes.sql','utf8'));
 db.exec(await readFile('migrations/0011_story_reads.sql','utf8'));
 db.exec(await readFile('migrations/0012_site_stats.sql','utf8'));
+db.exec(await readFile('migrations/0013_cloudflare_daily.sql','utf8'));
 const mixDir = `/private/tmp/zahabu-verify-mixes-${process.pid}`;
 const brevoCalls = [];
 let brevoFail = null;
@@ -850,6 +851,49 @@ assert.equal((await (await staff('/admin/api/stories')).json()).stories.find(ite
   assert.equal((await site('/admin/messages')).status, 404, 'no staff pages on zahabu.co.ke');
   assert.equal((await site('/api/vendors', {method:'POST', headers:{origin:'https://evil.example'}, body:new FormData()})).status, 403, 'other sites still refused');
 }
+// Cloudflare numbers and the date filter
+{
+  const {cloudflareNightly} = await import('./photos-worker.mjs');
+  const A = 'https://admin.zahabu.co.ke';
+  const cfGet = (q, e) => photosWorker.fetch(new Request(A + '/admin/api/cloudflare' + q), e);
+  let r = await (await cfGet('?from=2026-01-01', storiesEnv)).json();
+  assert.equal(r.configured, false); assert.deepEqual(r.days, [], 'nothing without a token');
+  const today = new Date().toISOString().slice(0, 10), yesterday = new Date(Date.now() - 86400_000).toISOString().slice(0, 10);
+  let calls = [], fail = false;
+  globalThis.fetch = async (u, init) => {
+    if (String(u) !== 'https://api.cloudflare.com/client/v4/graphql') return realFetch(u, init);
+    calls.push(JSON.parse(init.body)); assert.equal(init.headers.authorization, 'Bearer test-token');
+    if (fail) return new Response('{"errors":[{"message":"down"}]}', {status:500});
+    return Response.json({data:{viewer:{zones:[{httpRequests1dGroups:[
+      {dimensions:{date:yesterday}, sum:{requests:1000, pageViews:120, bytes:5e8, cachedRequests:600, threats:4, countryMap:[{clientCountryName:'KE', requests:700}, {clientCountryName:'US', requests:300}, {clientCountryName:'<b>', requests:1}]}, uniq:{uniques:150}},
+      {dimensions:{date:today}, sum:{requests:200, pageViews:30, bytes:1e8, cachedRequests:100, threats:0, countryMap:[{clientCountryName:'KE', requests:200}]}, uniq:{uniques:40}}]}]}}});
+  };
+  const cfEnv = {...storiesEnv, CF_ANALYTICS_TOKEN:'test-token', CF_ZONE_ID:'zone1'};
+  r = await (await cfGet('?from=2000-01-01', cfEnv)).json();
+  assert.equal(r.configured, true); assert.equal(r.days.length, 2); assert.equal(r.days[0].uniques, 150);
+  assert.deepEqual(r.days[0].countries, {KE:700, US:300}, 'odd country codes dropped');
+  assert.ok(calls[0].variables.a >= new Date(Date.now() - 364 * 86400_000).toISOString().slice(0, 10), 'asks no further back than Cloudflare allows');
+  assert.equal(calls[0].variables.z, 'zone1');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM cf_daily').get().n, 2, 'copied into D1');
+  fail = true;
+  r = await (await cfGet('?from=2000-01-01', cfEnv)).json();
+  assert.equal(r.days.length, 2, 'saved copy used when Cloudflare fails'); assert.ok(r.error);
+  r = await (await cfGet(`?from=${today}&to=${today}`, {...storiesEnv})).json();
+  assert.equal(r.days.length, 1, 'range filter on the saved copy');
+  fail = false; calls = [];
+  db.exec('DELETE FROM cf_daily');
+  await cloudflareNightly(cfEnv);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM cf_daily').get().n, 2, 'nightly copy fills the table');
+  await cloudflareNightly(storiesEnv); // no token: does nothing
+  assert.equal((await cfGet('', {...cfEnv, LOCAL_DEV:false})).status, 403, 'Cloudflare numbers need sign-in');
+  // overview ?from= limits site numbers
+  const ov = await (await photosWorker.fetch(new Request(A + `/admin/api/overview?from=${today}`), storiesEnv)).json();
+  assert.equal(ov.since, today); assert.ok(ov.stats.every(x => x.day >= today));
+  assert.equal((await photosWorker.fetch(new Request(A + '/admin/api/overview?from=bad'), storiesEnv)).status, 200, 'bad dates ignored');
+  const page = await (await photosWorker.fetch(new Request(A + '/'), storiesEnv)).text();
+  assert.match(page, /id="range"/, 'Overview has the range filter');
+  db.exec('DELETE FROM cf_daily');
+}
 globalThis.fetch = realFetch;
-console.log('Verified stories: staff-only editor API, body checks and escaping, conflicts, publish/unpublish/slugs, public pages, feed, sitemap, photos, double opt-in subscribe, rate limit, newsletter send-once, Brevo webhook, read counter, site numbers, Overview and admin.zahabu.co.ke.');
+console.log('Verified stories: staff-only editor API, body checks and escaping, conflicts, publish/unpublish/slugs, public pages, feed, sitemap, photos, double opt-in subscribe, rate limit, newsletter send-once, Brevo webhook, read counter, site numbers, Overview, range filter, Cloudflare numbers and admin.zahabu.co.ke.');
 }

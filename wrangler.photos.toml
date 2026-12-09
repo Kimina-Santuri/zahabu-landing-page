@@ -48,7 +48,14 @@ service = "zahabu-tech-tracker"
 binding = "INVENTORY"
 service = "zahabu-inventory"
 
+# Nightly copy of Cloudflare's numbers into D1 (cf_daily); 21:15 UTC = 00:15 Nairobi.
+[triggers]
+crons = ["15 21 * * *"]
+
 [vars]
+# Cloudflare's numbers on the Overview: zone zahabu.co.ke. The token is the secret CF_ANALYTICS_TOKEN
+# (API token, Zone → Analytics → Read, zahabu.co.ke only), set by the user.
+CF_ZONE_ID = "2618ce8e46c1052c45fc5a508026b58a"
 # "1" once admin.zahabu.co.ke is in the photos Access app: old staff addresses then forward to it.
 ADMIN_LIVE = "1"
 CONTACT_FROM = "website@mail.zahabu.co.ke"

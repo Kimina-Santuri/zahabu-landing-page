@@ -41,7 +41,18 @@
 
 
     main { max-width:1080px; }
-    .acts { display:flex; flex-wrap:wrap; gap:8px; margin:20px 0 26px; }
+    .acts { display:flex; flex-wrap:wrap; gap:8px; margin:20px 0 14px; }
+    .range { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:0 0 22px; }
+    .seg { display:inline-flex; flex-wrap:wrap; padding:3px; border:1px solid var(--line); border-radius:999px; background:var(--paper); }
+    .seg button { border:0; background:none; padding:7px 13px; border-radius:999px; font:12px Futura, Arial, sans-serif; letter-spacing:.1em; text-transform:uppercase; cursor:pointer; color:var(--ink); }
+    .seg button[aria-pressed="true"] { background:var(--ink); color:#fff; }
+    .dates { display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:13px; color:var(--muted); }
+    .dates[hidden] { display:none; }
+    .dates input { font:14px Futura, Arial, sans-serif; padding:6px 10px; border:1px solid var(--line); border-radius:10px; background:var(--paper); margin-left:4px; }
+    .card h3 { font-weight:normal; font-size:12px; letter-spacing:.14em; text-transform:uppercase; margin:18px 0 8px; }
+    .card h3 small { letter-spacing:0; text-transform:none; color:var(--muted); font-size:12px; margin-left:4px; }
+    .tiles.mini { margin:12px 0 4px; }
+    .tiles.mini .tile { background:var(--soft); border-color:transparent; }
     .tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin-bottom:22px; }
     .tile { background:var(--paper); border:1px solid var(--line); border-radius:14px; padding:16px 18px; }
     .tile small { display:block; font-size:11px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); }
@@ -76,6 +87,7 @@
     <h1>Overview</h1>
     <p class="intro">How the website, stories, newsletter and forms are doing. Visit counting began in December 2026; story reads, subscribers, enquiries and photos go back to the start.</p>
     <div class="acts"><button class="btn primary" id="report" type="button">Download report (PDF)</button><button class="btn" id="csv" type="button">Download numbers (CSV)</button><button class="btn" id="refresh" type="button">Refresh</button></div>
+    <div id="range" class="range"></div>
     <div id="out"><p class="message">Loading…</p></div>
   </main>
   <script src="/admin/overview.js"></script>
