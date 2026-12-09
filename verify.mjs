@@ -802,6 +802,46 @@ assert.equal((await (await staff('/admin/api/stories')).json()).stories.find(ite
   const storyHtml = await (await site('/stories')).text();
   assert.match(storyHtml, /<script nonce="[^"]+" src="https:\/\/zahabu\.co\.ke\/zahabu-stats\.js" defer><\/script>/, 'stories pages load the counter with the CSP nonce');
 }
+// admin.zahabu.co.ke: every staff tool at one address
+{
+  const adminEnv2 = {...storiesEnv, TRACKER:{fetch:req => worker.fetch(req, env)}, INVENTORY:{fetch:req => inventoryWorker.fetch(req, inventoryEnv)}};
+  const A = 'https://admin.zahabu.co.ke';
+  const adm = (path, init={}, e=adminEnv2) => photosWorker.fetch(new Request(A+path, init), e);
+  for (const [path, script] of [['/', 'overview.js'], ['/stories', 'stories.js'], ['/photos', 'admin.js'], ['/messages', 'messages.js']]) {
+    const r = await adm(path); assert.equal(r.status, 200, path); assert.match(await r.text(), new RegExp(script.replace('.', '\\.')), path);
+  }
+  assert.equal((await adm('/admin/api/overview')).status, 200, 'APIs keep their /admin/ paths');
+  assert.equal((await adm('/tracker')).headers.get('location'), A+'/tracker/');
+  const trackerPage = await adm('/tracker/'); assert.equal(trackerPage.status, 200); assert.match(await trackerPage.text(), /tracker\.js/);
+  assert.equal((await adm('/tracker/tracker.js')).status, 200, 'tracker assets load under the prefix');
+  assert.match(await (await adm('/tracker/tracker.js')).text(), /fetch\(`api\/work-dates/, 'tracker calls its API relative to the page');
+  const crew = {id:'admin-host-1', date:'2026-12-20', eventName:'Admin host check', workType:'Event', status:'Planned', lead:'Lead', supports:[], notes:'', approvedBy:''};
+  assert.equal((await adm('/tracker/api/work-dates', {method:'PUT', headers:{origin:A, 'content-type':'application/json'}, body:JSON.stringify(crew)})).status, 200, 'tracker edits work at the admin address');
+  assert.ok((await (await adm('/tracker/api/work-dates')).json()).some(r => r.id === 'admin-host-1'));
+  assert.equal((await adm('/tracker/api/work-dates', {method:'PUT', headers:{origin:'https://evil.example', 'content-type':'application/json'}, body:JSON.stringify(crew)})).status, 403, 'cross-site tracker writes still blocked');
+  await adm('/tracker/api/work-dates?id=admin-host-1', {method:'DELETE', headers:{origin:A}});
+  const invPage = await adm('/inventory/'); assert.equal(invPage.status, 200); assert.match(await invPage.text(), /src="inventory\.js"/);
+  assert.equal((await adm('/inventory/inventory.js')).status, 200);
+  assert.equal((await adm('/inventory/api/me')).status, 200, 'inventory API under the prefix');
+  // Signed out: nothing at the admin address, including the passed-through tools
+  const out = {...adminEnv2, LOCAL_DEV:false};
+  for (const path of ['/', '/stories', '/tracker/', '/tracker/api/work-dates', '/inventory/', '/admin/api/overview']) assert.equal((await adm(path, {}, out)).status, 403, `${path} needs sign-in`);
+  // Old addresses forward only once ADMIN_LIVE = "1"
+  assert.equal((await staff('/admin/messages')).status, 200, 'no forwarding before ADMIN_LIVE');
+  const live = {...storiesEnv, ADMIN_LIVE:'1'};
+  const old = (u, e=live) => photosWorker.fetch(new Request(u), e);
+  assert.equal((await old(photosOrigin+'/admin/messages')).headers.get('location'), A+'/messages');
+  assert.equal((await old(photosOrigin+'/admin')).headers.get('location'), A+'/photos');
+  assert.equal((await old(photosOrigin+'/admin/overview')).headers.get('location'), A+'/');
+  assert.equal((await old('https://comms.zahabu.co.ke/')).headers.get('location'), A+'/stories');
+  const vid = '11111111-2222-3333-4444-555555555555';
+  assert.equal((await old(photosOrigin+'/admin/vendors/'+vid)).headers.get('location'), A+'/admin/vendors/'+vid, 'links in old emails still work');
+  assert.equal((await old(photosOrigin+'/admin/api/overview')).status, 200, 'APIs on the old host are not forwarded');
+  assert.equal((await worker.fetch(new Request('https://tracker.zahabu.co.ke/tracker.html'), {...env, ADMIN_LIVE:'1'})).headers.get('location'), A+'/tracker/');
+  assert.equal((await worker.fetch(new Request('https://tracker.zahabu.co.ke/tracker.html'), env)).status, 200, 'tracker unchanged before ADMIN_LIVE');
+  assert.equal((await worker.fetch(new Request('https://tracker-view.zahabu.co.ke/'), {...env, ADMIN_LIVE:'1'})).status, 200, 'public viewer stays');
+  assert.equal((await inventoryWorker.fetch(new Request(invOrigin+'/'), {...inventoryEnv, ADMIN_LIVE:'1'})).headers.get('location'), A+'/inventory/');
+}
 globalThis.fetch = realFetch;
-console.log('Verified stories: staff-only editor API, body checks and escaping, conflicts, publish/unpublish/slugs, public pages, feed, sitemap, photos, double opt-in subscribe, rate limit, newsletter send-once, Brevo webhook, read counter, site numbers and Overview.');
+console.log('Verified stories: staff-only editor API, body checks and escaping, conflicts, publish/unpublish/slugs, public pages, feed, sitemap, photos, double opt-in subscribe, rate limit, newsletter send-once, Brevo webhook, read counter, site numbers, Overview and admin.zahabu.co.ke.');
 }

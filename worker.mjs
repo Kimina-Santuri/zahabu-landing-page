@@ -23,7 +23,7 @@ export default {
     if (url.pathname.startsWith('/api/')) {
       if (url.pathname !== '/api/work-dates') return json({error:'Not found.'},404);
       if (!['GET','PUT','DELETE'].includes(request.method)) return json({error:'Method not allowed.'},405);
-      const editorHost = ['tracker.zahabu.co.ke','localhost','127.0.0.1'].includes(url.hostname);
+      const editorHost = ['tracker.zahabu.co.ke','admin.zahabu.co.ke','localhost','127.0.0.1'].includes(url.hostname);
       if (request.method !== 'GET' && (!editorHost || request.headers.get('origin') !== url.origin || request.headers.get('sec-fetch-site') === 'cross-site')) return json({error:'This link is view-only.'},403);
       try {
         if (request.method === 'GET') {
@@ -52,6 +52,8 @@ export default {
       }
     }
     if (!['GET','HEAD'].includes(request.method)) return new Response('Method not allowed',{status:405});
+    // The tracker moved to admin.zahabu.co.ke/tracker/ (served through the photos Worker).
+    if (env.ADMIN_LIVE === '1' && url.hostname === 'tracker.zahabu.co.ke' && (url.pathname === '/' || url.pathname === '/tracker.html')) return Response.redirect('https://admin.zahabu.co.ke/tracker/', 302);
     const asset = ASSETS[url.pathname === '/' ? (url.hostname === 'tracker-view.zahabu.co.ke' ? '/viewer.html' : '/index.html') : url.pathname];
     if (!asset) return new Response('Not found',{status:404});
     const bytes = Uint8Array.from(atob(asset.data), c => c.charCodeAt(0));

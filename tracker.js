@@ -227,7 +227,7 @@ document.querySelector('#cancel-edit').onclick = () => { resetForm(); say(''); }
 document.querySelector('#export-csv').onclick = exportCsv;
 
 async function api(path = '', options = {}) {
-  const response = await fetch(`/api/work-dates${path}`, { ...options, headers: {'Content-Type':'application/json'} });
+  const response = await fetch(`api/work-dates${path}`, { ...options, headers: {'Content-Type':'application/json'} });
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || 'Could not save. Please try again.');
   return result;

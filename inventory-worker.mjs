@@ -260,6 +260,8 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     try {
+      // Moved to admin.zahabu.co.ke/inventory/ (through the photos Worker); the old address forwards there.
+      if (env.ADMIN_LIVE === '1' && url.hostname === 'inventory.zahabu.co.ke' && request.method === 'GET' && url.pathname === '/') return Response.redirect('https://admin.zahabu.co.ke/inventory/', 302);
       const email = await accessEmail(request, env);
       if (!email) return new Response('Sign-in required.', {status:403});
       return await route(request, env, url, email);

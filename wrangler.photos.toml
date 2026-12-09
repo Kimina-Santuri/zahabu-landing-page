@@ -9,6 +9,7 @@ preview_urls = false
 routes = [
   { pattern = "photos.zahabu.co.ke", custom_domain = true },
   { pattern = "comms.zahabu.co.ke", custom_domain = true },   # Stories editor; covered by the same Access app as photos.zahabu.co.ke/admin
+  { pattern = "admin.zahabu.co.ke", custom_domain = true },   # every staff tool (photos, messages, stories, overview, tracker, inventory); same Access app as photos
   { pattern = "zahabu.co.ke/stories*", zone_name = "zahabu.co.ke" },
   { pattern = "www.zahabu.co.ke/stories*", zone_name = "zahabu.co.ke" },
 ]
@@ -34,7 +35,18 @@ bucket_name = "zahabu-mixes"
 name = "CONTACT_EMAIL"
 allowed_destination_addresses = ["info@zahabu.co.ke", "moov@jnsnhospitality.com"]
 
+# admin.zahabu.co.ke/tracker/ and /inventory/ are passed to those Workers (their data and code stay there).
+[[services]]
+binding = "TRACKER"
+service = "zahabu-tech-tracker"
+
+[[services]]
+binding = "INVENTORY"
+service = "zahabu-inventory"
+
 [vars]
+# "1" once admin.zahabu.co.ke is in the photos Access app: old staff addresses then forward to it.
+ADMIN_LIVE = "0"
 CONTACT_FROM = "website@mail.zahabu.co.ke"
 ALLOWED_ORIGINS = "https://zahabu.co.ke,https://www.zahabu.co.ke"
 # From Zero Trust > Access > Applications (the "photos admin" app): team domain and Application Audience (AUD) tag.

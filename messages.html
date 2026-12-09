@@ -19,7 +19,7 @@
 
     header { display:flex; align-items:center; gap:16px; flex-wrap:wrap; padding:20px clamp(16px, 4vw, 40px); background:var(--paper); border-bottom:1px solid var(--line); }
     header img { width:96px; display:block; }
-    .nav { display:flex; gap:6px; margin-right:auto; }
+    .nav { display:flex; gap:6px; margin-right:auto; flex-wrap:wrap; }
     .nav a { padding:8px 14px; border-radius:999px; font-size:12px; letter-spacing:.14em; text-transform:uppercase; text-decoration:none; }
     .nav a[aria-current="page"] { background:var(--ink); color:#fff; }
     .who { font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
@@ -82,7 +82,7 @@
 <body>
   <header>
     <img src="/admin/logo.png" alt="Zahabu">
-    <nav class="nav"><a href="/admin/overview">Overview</a><a href="/admin">Photos</a><a href="/admin/messages" aria-current="page">Messages</a><a href="/admin/stories">Stories</a></nav>
+    <nav class="nav"><a href="https://admin.zahabu.co.ke/">Overview</a><a href="https://admin.zahabu.co.ke/stories">Stories</a><a href="https://admin.zahabu.co.ke/photos">Photos</a><a href="https://admin.zahabu.co.ke/messages" aria-current="page">Messages</a><a href="https://admin.zahabu.co.ke/tracker/">Tracker</a><a href="https://admin.zahabu.co.ke/inventory/">Inventory</a></nav>
     <span class="who" id="who"></span>
   </header>
   <main>

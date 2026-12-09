@@ -138,7 +138,9 @@ export async function accessEmail(request, env) {
     const valid = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, base64UrlToBytes(signaturePart), encoder.encode(`${headerPart}.${payloadPart}`));
     const audiences = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
     const now = Date.now() / 1000;
-    if (!valid || !audiences.includes(env.ACCESS_AUD) || payload.iss !== `https://${env.ACCESS_TEAM_DOMAIN}` || !(payload.exp > now)) return null;
+    // ACCESS_AUD may list several apps (comma-separated): the inventory also accepts admin.zahabu.co.ke's app.
+    const allowed = String(env.ACCESS_AUD).split(',').map(a => a.trim()).filter(Boolean);
+    if (!valid || !allowed.some(a => audiences.includes(a)) || payload.iss !== `https://${env.ACCESS_TEAM_DOMAIN}` || !(payload.exp > now)) return null;
     return typeof payload.email === 'string' ? payload.email : 'staff';
   } catch {
     return null;
@@ -691,6 +693,37 @@ async function handleAdmin(request, env, url) {
 }
 
 const COMMS_HOST = 'comms.zahabu.co.ke';
+// admin.zahabu.co.ke: every staff tool at one address, behind the same Access app as photos.zahabu.co.ke/admin
+// (one Zoho sign-in). Pages: / (Overview), /stories, /photos, /messages, /tracker/, /inventory/. The tracker and
+// inventory are their own Workers, reached through service bindings (TRACKER, INVENTORY) with the /tracker or
+// /inventory prefix taken off; their data and code stay where they were. /admin/... keeps serving the APIs, media and
+// vendor pages the photo/message/story pages already call.
+const ADMIN_HOST = 'admin.zahabu.co.ke';
+const ADMIN_PAGES = {'/':'/admin/overview', '/overview':'/admin/overview', '/photos':'/admin', '/messages':'/admin/messages', '/stories':'/admin/stories'};
+async function adminHost(request, env, url) {
+  const path = url.pathname;
+  if (path === '/tracker' || path === '/inventory') return Response.redirect(`${url.origin}${path}/${url.search}`, 301);
+  const email = await accessEmail(request, env);
+  if (!email) return new Response('Staff sign-in required.', {status:403});
+  for (const [prefix, binding, home] of [['/tracker/', 'TRACKER', '/tracker.html'], ['/inventory/', 'INVENTORY', '/']]) {
+    if (!path.startsWith(prefix)) continue;
+    if (!env[binding]) return new Response('This tool isn’t connected yet.', {status:503});
+    const rest = path.slice(prefix.length - 1);
+    return env[binding].fetch(new Request(`${url.origin}${rest === '/' ? home : rest}${url.search}`, request));
+  }
+  if (ADMIN_PAGES[path]) return handleAdmin(request, env, new URL(ADMIN_PAGES[path], url));
+  if (path.startsWith('/admin/')) return handleAdmin(request, env, url);
+  return new Response('Not found', {status:404});
+}
+// Old staff addresses → admin.zahabu.co.ke, once ADMIN_LIVE = "1" (set after the Access app covers the new host).
+const OLD_TO_ADMIN = {'/admin':'/photos', '/admin/':'/photos', '/admin/messages':'/messages', '/admin/overview':'/', '/admin/stories':'/stories'};
+function toAdmin(env, url, request) {
+  if (env.ADMIN_LIVE !== '1' || !['GET', 'HEAD'].includes(request.method)) return null;
+  if (url.hostname === COMMS_HOST && (url.pathname === '/' || url.pathname === '/admin/stories')) return Response.redirect(`https://${ADMIN_HOST}/stories`, 302);
+  if (OLD_TO_ADMIN[url.pathname]) return Response.redirect(`https://${ADMIN_HOST}${OLD_TO_ADMIN[url.pathname]}`, 302);
+  if (/^\/admin\/vendors\/[0-9a-f-]{36}$/.test(url.pathname)) return Response.redirect(`https://${ADMIN_HOST}${url.pathname}`, 302);
+  return null;
+}
 const stories = createStories({json, escapeHtml, verifyTurnstile, hashIp, sanitizeJpeg, allowedOrigins});
 export const storiesForTests = stories;
 
@@ -698,6 +731,8 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     try {
+      if (url.hostname === ADMIN_HOST) return await adminHost(request, env, url);
+      if (url.hostname === COMMS_HOST || url.hostname === 'photos.zahabu.co.ke') { const moved = toAdmin(env, url, request); if (moved) return moved; }
       if (url.pathname === '/stories' || url.pathname.startsWith('/stories/')) return await stories.publicRoute(request, env, url);
       // comms.zahabu.co.ke is the Stories editor's own address (same Access app as photos.zahabu.co.ke/admin).
       if (url.hostname === COMMS_HOST) {

@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>Equipment · Zahabu</title>
-  <link rel="icon" href="/favicon.ico">
+  <link rel="icon" href="favicon.ico">
   <style>
-    @font-face { font-family:Futura; src:url("/Futura-Regular.ttf") format("truetype"); font-display:swap; }
+    @font-face { font-family:Futura; src:url("Futura-Regular.ttf") format("truetype"); font-display:swap; }
     :root {
       --ink:#141814; --ink-soft:#3d4640; --muted:#5f6a63; --line:rgba(20,24,20,.14); --paper:#fff; --soft:rgba(255,255,255,.5);
       --glass:rgba(255,255,255,.55); --glass-strong:rgba(255,255,255,.78); --glass-border:rgba(255,255,255,.7);
@@ -23,7 +23,7 @@
 
     /* Same background layers and glass panels as index.html. */
     .bg-photo, .bg-overlay { position:fixed; inset:0; }
-    .bg-photo { z-index:-2; background:url("/garden-background.jpg") center/cover no-repeat; }
+    .bg-photo { z-index:-2; background:url("garden-background.jpg") center/cover no-repeat; }
     .bg-overlay { z-index:-1; background:linear-gradient(to bottom, rgba(255,255,255,.22) 0%, rgba(255,255,255,.42) 45%, rgba(255,255,255,.6) 100%); }
     .glass { background:var(--glass); border:1px solid var(--glass-border); -webkit-backdrop-filter:blur(18px) saturate(1.2); backdrop-filter:blur(18px) saturate(1.2); }
 
@@ -136,10 +136,11 @@
   </style>
 </head>
 <body>
+  <nav class="staffmenu" aria-label="Staff tools" style="display:flex;flex-wrap:wrap;gap:4px;justify-content:center;padding:8px 12px;background:#141814;font:12px/1 Futura,Arial,sans-serif;letter-spacing:.14em;text-transform:uppercase;position:relative;z-index:5"><a href="https://admin.zahabu.co.ke/" style="color:#fff;text-decoration:none;padding:7px 12px;border-radius:999px;">Overview</a><a href="https://admin.zahabu.co.ke/stories" style="color:#fff;text-decoration:none;padding:7px 12px;border-radius:999px;">Stories</a><a href="https://admin.zahabu.co.ke/photos" style="color:#fff;text-decoration:none;padding:7px 12px;border-radius:999px;">Photos</a><a href="https://admin.zahabu.co.ke/messages" style="color:#fff;text-decoration:none;padding:7px 12px;border-radius:999px;">Messages</a><a href="https://admin.zahabu.co.ke/tracker/" style="color:#fff;text-decoration:none;padding:7px 12px;border-radius:999px;">Tracker</a><a href="https://admin.zahabu.co.ke/inventory/" style="color:#fff;text-decoration:none;padding:7px 12px;border-radius:999px;background:#2f5d3a;" aria-current="page">Inventory</a></nav>
   <div class="bg-photo" aria-hidden="true"></div>
   <div class="bg-overlay" aria-hidden="true"></div>
   <header>
-    <a href="https://zahabu.co.ke" aria-label="Zahabu home"><img src="/logo.png" alt="Zahabu" width="721" height="140"></a>
+    <a href="https://zahabu.co.ke" aria-label="Zahabu home"><img src="logo.png" alt="Zahabu" width="721" height="140"></a>
     <span class="who" id="who"></span>
   </header>
   <main>
@@ -230,6 +231,6 @@
   <datalist id="categoryList"></datalist>
   <datalist id="locationList"></datalist>
   <input type="file" id="photoInput" accept="image/*" multiple hidden>
-  <script src="/inventory.js" defer></script>
+  <script src="inventory.js" defer></script>
 </body>
 </html>

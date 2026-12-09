@@ -1,3 +1,6 @@
+// At admin.zahabu.co.ke the inventory lives under /inventory/ (the old inventory.zahabu.co.ke has no prefix).
+const BASE = location.pathname.startsWith('/inventory') ? '/inventory' : '';
+const media = src => (src && src.startsWith('/') ? BASE + src : src);
 const CONDITIONS = {
   'working':'Working',
   'needs-attention':'Needs attention',
@@ -55,7 +58,7 @@ function showMessage(text, isError = false) {
 }
 
 async function api(path, options = {}) {
-  const response = await fetch(path, {credentials:'same-origin', ...options});
+  const response = await fetch(BASE + path, {credentials:'same-origin', ...options});
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body.error || `Request failed (${response.status}).`);
   return body;
@@ -124,7 +127,7 @@ function card(item) {
   const subtitle = [item.brand, item.model].filter(Boolean).join(' ') || item.category;
   return el('button', {type:'button', class:'card', onclick:() => openDetail(item.id)},
     el('div', {class:'photo'},
-      item.cover ? el('img', {src:item.cover, alt:'', loading:'lazy'}) : 'No photo',
+      item.cover ? el('img', {src:media(item.cover), alt:'', loading:'lazy'}) : 'No photo',
       item.quantity !== 1 ? el('span', {class:'qty'}, `×${item.quantity}`) : null),
     el('div', {class:'body'},
       el('h2', {}, item.name),
@@ -173,13 +176,13 @@ function renderGallery() {
   const {item, photos} = current;
   const main = el('div', {class:'gallery-main'});
   const photo = photos[shownPhoto];
-  if (photo) main.append(el('a', {href:photo.full, target:'_blank', rel:'noopener', title:'Open full size'}, el('img', {src:photo.full, alt:item.name})));
+  if (photo) main.append(el('a', {href:media(photo.full), target:'_blank', rel:'noopener', title:'Open full size'}, el('img', {src:media(photo.full), alt:item.name})));
   else main.append(canEdit ? 'No photos yet. Add one below.' : 'No photos yet');
 
   const thumbs = photos.length > 1 ? el('div', {class:'thumbs'}, photos.map((p, index) => el('button', {
     type:'button', class:'thumb', 'aria-current':String(index === shownPhoto), 'aria-label':`Photo ${index + 1}`,
     onclick:() => { shownPhoto = index; renderDetail(); },
-  }, el('img', {src:p.thumb, alt:''}), p.id === item.coverPhotoId ? el('span', {class:'star', title:'Cover photo'}, '★') : null))) : null;
+  }, el('img', {src:media(p.thumb), alt:''}), p.id === item.coverPhotoId ? el('span', {class:'star', title:'Cover photo'}, '★') : null))) : null;
 
   const tools = canEdit ? el('div', {class:'photo-tools'},
     el('button', {type:'button', class:'btn', onclick:() => photoInput.click()}, 'Add photos'),
