@@ -407,3 +407,9 @@ Opening any HTML file directly (`file://`) does not provide database access — 
 - **Cloudflare numbers: needs the secret `CF_ANALYTICS_TOKEN`** on zahabu-photos (API token, Zone → Analytics → Read, zahabu.co.ke only), created and set by the user (never through Claude Code). Without it the section says "not connected yet".
 - Local preview: `CF_ANALYTICS_TOKEN=... node preview.mjs` shows real numbers (tested with wrangler's login token, piped, never printed). Tests: verify.mjs covers unconfigured, fetch + copy, failure fallback, range on the copy, nightly fill, sign-in, `from=` filter, range UI. Deployed photos `78c7a191`.
 - 2026-12-09 (later): token set by the user and working (128 days saved in cf_daily, 4 Aug to 9 Dec). Overview layout: Zahabu's own count and Cloudflare side by side (stacked under 860 px), Cloudflare countries beside "where visitors come from".
+
+## 2026-12-12: count limits for the site numbers (0014)
+
+- From the all-projects security check: anyone could post `/stories/api/hit` over and over and inflate the Overview and report numbers. Now each connection (`cf-connecting-ip`) gets 500 counts and 50 visits per Nairobi day (`withinAllowance` in `stories.mjs`); extra counts are skipped quietly. Generous on purpose (mobile carrier address sharing). Only SHA-256(address | day | salt from `hit_salt`) is stored in `hit_allowance`; earlier days are deleted. No address or no 0014 table: counted as before.
+- Verified: `node verify.mjs` passes with a new block (50 visits, 500 counts, another connection unaffected, only 64-hex codes kept, old days cleared).
+- **Not live yet:** applying 0014 to the live D1 was blocked pending the user's OK. `wrangler d1 migrations list --remote` also lists **0013 as unapplied** although `cf_daily` exists with 130 days (applied by hand earlier); 0013 is `CREATE TABLE IF NOT EXISTS`, safe to rerun. Then `npm run build && npx wrangler deploy -c wrangler.photos.toml`.

@@ -393,6 +393,8 @@ db.exec(await readFile('migrations/0010_mixes.sql','utf8'));
 db.exec(await readFile('migrations/0011_story_reads.sql','utf8'));
 db.exec(await readFile('migrations/0012_site_stats.sql','utf8'));
 db.exec(await readFile('migrations/0013_cloudflare_daily.sql','utf8'));
+db.exec(await readFile('migrations/0014_hit_limits.sql','utf8'));
+db.exec(await readFile('migrations/0014_hit_limits.sql','utf8'));
 const mixDir = `/private/tmp/zahabu-verify-mixes-${process.pid}`;
 const brevoCalls = [];
 let brevoFail = null;
@@ -802,6 +804,25 @@ assert.equal((await (await staff('/admin/api/stories')).json()).stories.find(ite
   assert.equal((await comms('/admin/overview')).headers.get('location'), 'https://photos.zahabu.co.ke/admin/overview', 'comms host sends Overview to photos host');
   const storyHtml = await (await site('/stories')).text();
   assert.match(storyHtml, /<script nonce="[^"]+" src="https:\/\/zahabu\.co\.ke\/zahabu-stats\.js" defer><\/script>/, 'stories pages load the counter with the CSP nonce');
+}
+// Count limits (0014): 500 counts and 50 visits per connection a day; other connections unaffected; no addresses kept
+{
+  const from = ip => ({'user-agent':'Mozilla/5.0 (Linux; Android 13) Chrome/120 Mobile', origin:'https://zahabu.co.ke', 'content-type':'text/plain', 'cf-connecting-ip':ip});
+  const hit = (body, ip) => site('/stories/api/hit', {method:'POST', headers:from(ip), body:JSON.stringify(body)});
+  const n = (kind, key) => db.prepare('SELECT COALESCE(SUM(count), 0) AS n FROM site_stats WHERE kind = ? AND key = ?').get(kind, key).n;
+  const v0 = n('visit', '');
+  for (let i = 0; i < 15; i++) assert.equal((await hit(Array(4).fill({k:'visit'}), '203.0.113.7')).status, 204);   // 60 visit attempts
+  assert.equal(n('visit', '') - v0, 50, '50 visits a day for one connection');
+  for (let i = 0; i < 60; i++) await hit(Array(8).fill({k:'play', v:'limit-test'}), '203.0.113.7');                    // 480 play attempts
+  const visitsBefore = n('visit', '');
+  await hit([{k:'visit'}, {k:'play', v:'limit-test'}], '198.51.100.2');
+  assert.equal(n('visit', '') - visitsBefore, 1, 'another connection still counts');
+  assert.equal(n('play', 'limit-test'), 441, '500 counts a day for one connection: 60 went on visit attempts, so 440 plays, + 1 from elsewhere');
+  const kept = db.prepare('SELECT who FROM hit_allowance').all().map(r => r.who);
+  assert.ok(kept.length === 2 && kept.every(w => /^[0-9a-f]{64}$/.test(w)), 'only scrambled codes are kept');
+  db.prepare("INSERT INTO hit_allowance (day, who, hits) VALUES ('2000-01-01', 'old', 1)").run();
+  await hit([{k:'view', v:'limit-test'}], '192.0.2.9');
+  assert.equal(db.prepare("SELECT COUNT(*) AS c FROM hit_allowance WHERE day = '2000-01-01'").get().c, 0, 'old days are cleared');
 }
 // admin.zahabu.co.ke: every staff tool at one address
 {

@@ -1007,6 +1007,33 @@ ${emailButton('Confirm subscription', link)}
   // Site numbers (migration 0012): zahabu-stats.js posts a few counts as JSON [{k, v}]. Bots are skipped; only
   // daily totals are kept (Nairobi dates). Read by the staff Overview page, never shown publicly.
   const HIT_KINDS = new Set(['visit', 'view', 'ref', 'device', 'click', 'play']);
+  // Daily allowance per connection (migration 0014), so nobody can inflate the numbers by posting counts over
+  // and over: 500 counts and 50 visits per Nairobi day for each address (generous: mobile networks share
+  // addresses). Only a daily-changing SHA-256 of address | day | salt is stored. No address, or no 0014 table
+  // yet: counted as before, never lost.
+  const HIT_LIMIT = 500, VISIT_LIMIT = 50;
+  let hitSalt = null;
+  async function withinAllowance(request, env, day, wanted) {
+    const ip = request.headers.get('cf-connecting-ip');
+    if (!ip || !wanted.length) return wanted;
+    try {
+      if (!hitSalt) hitSalt = (await env.DB.prepare('SELECT salt FROM hit_salt LIMIT 1').first())?.salt || null;
+      if (!hitSalt) return wanted;
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${ip}|${day}|${hitSalt}`));
+      const who = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+      const visits = wanted.filter(h => h.k === 'visit').length;
+      const row = await env.DB.prepare('INSERT INTO hit_allowance (day, who, hits, visits) VALUES (?, ?, ?, ?) ON CONFLICT (day, who) DO UPDATE SET hits = hits + excluded.hits, visits = visits + excluded.visits RETURNING hits, visits')
+        .bind(day, who, wanted.length, visits).first();
+      if (!row) return wanted;
+      if (row.hits === wanted.length) await env.DB.prepare('DELETE FROM hit_allowance WHERE day < ?').bind(day).run();
+      const roomHits = Math.max(0, HIT_LIMIT - (row.hits - wanted.length));
+      let roomVisits = Math.max(0, VISIT_LIMIT - (row.visits - visits));
+      return wanted.filter(h => h.k !== 'visit' || roomVisits-- > 0).slice(0, roomHits);
+    } catch (error) {
+      console.warn('Count allowance unavailable', String(error));
+      return wanted;
+    }
+  }
   async function recordHit(request, env, url) {
     const counted = new Response(null, {status:204, headers:{'Cache-Control':'no-store'}});
     if (request.method !== 'POST') return json({error:'Method not allowed.'}, 405);
@@ -1016,8 +1043,9 @@ ${emailButton('Confirm subscription', link)}
     let hits;
     try { hits = JSON.parse((await request.text()).slice(0, 1500)); } catch { return new Response(null, {status:400}); }
     const day = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
-    const statements = (Array.isArray(hits) ? hits : [hits]).slice(0, 8)
-      .filter(h => h && HIT_KINDS.has(h.k))
+    let wanted = (Array.isArray(hits) ? hits : [hits]).slice(0, 8).filter(h => h && HIT_KINDS.has(h.k));
+    wanted = await withinAllowance(request, env, day, wanted);
+    const statements = wanted
       .map(h => env.DB.prepare('INSERT INTO site_stats (day, kind, key, count) VALUES (?, ?, ?, 1) ON CONFLICT (day, kind, key) DO UPDATE SET count = count + 1')
         .bind(day, h.k, String(h.v ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 80)));
     if (statements.length) await env.DB.batch(statements);
