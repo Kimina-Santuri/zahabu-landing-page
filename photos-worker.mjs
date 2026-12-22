@@ -9,7 +9,7 @@
 
 import { createStories } from './stories.mjs';
 import { createCalendar } from './calendar.mjs';
-import { who, tabFor, level, firstTab, waitingPage, noTabPage, accessRoute } from './access.mjs';
+import { who, tabFor, level, firstTab, homeOf, waitingPage, noTabPage, accessRoute, landingPage } from './access.mjs';
 
 const MAX_PHOTOS_PER_SUBMISSION = 5;
 const MAX_FULL_BYTES = 3 * 1024 * 1024;
@@ -768,12 +768,17 @@ const ADMIN_PAGES = {'/':'/admin/overview', '/overview':'/admin/overview', '/pho
 async function adminHost(request, env, url) {
   const path = url.pathname;
   if (path === '/tracker' || path === '/inventory') return Response.redirect(`${url.origin}${path}/${url.search}`, 301);
+  // The front page is public (Access "public path override" for exactly /): a landing page with the two ways in.
+  // Cloudflare sends no sign-in token there, so it looks the same to everyone; its buttons go to /start.
+  if (path === '/' && ['GET', 'HEAD'].includes(request.method)) return landingPage();
   const email = await accessEmail(request, env);
   if (!email) return new Response('Staff sign-in required.', {status:403});
   // Who may see which tab (access.mjs): staff everything; approved outside people per tab (view or edit).
   const user = await who(env, email);
   const tab = tabFor(path), api = path.startsWith('/admin/api/');
   if (tab === 'shared' && (path === '/admin/api/me' || path === '/admin/api/access-request')) return accessRoute(request, env, url, user);
+  // /start: just signed in from the front page → your first tab (staff: Overview), or the welcome/waiting page.
+  if (path === '/start') return !user.staff && user.status !== 'approved' ? waitingPage(user) : Response.redirect(`${url.origin}${homeOf(user)}`, 302);
   if (!user.staff && user.status !== 'approved' && tab !== 'shared') return api ? json({error:'You don’t have access yet.'}, 403) : waitingPage(user);
   if (tab === 'users') {
     if (!user.admin) return api ? json({error:'Only admins can manage access.'}, 403) : noTabPage(user, 'users');
@@ -783,7 +788,7 @@ async function adminHost(request, env, url) {
   } else if (tab !== 'shared') {
     const lvl = level(user, tab);
     if (lvl === 'none') {
-      if (path === '/' && firstTab(user)) return Response.redirect(`${url.origin}${{calendar:'/calendar', stories:'/stories', photos:'/photos', messages:'/messages', tracker:'/tracker/', inventory:'/inventory/'}[firstTab(user)]}`, 302);
+      if (path === '/overview' && firstTab(user)) return Response.redirect(`${url.origin}${homeOf(user)}`, 302);  // Overview link for someone without it
       return api || path.includes('/api/') ? json({error:'Not available.'}, 403) : noTabPage(user, tab);
     }
     if (lvl === 'view' && !['GET', 'HEAD'].includes(request.method)) return json({error:'You can look at this tab but not change it.'}, 403);
@@ -801,7 +806,7 @@ async function adminHost(request, env, url) {
   return new Response('Not found', {status:404});
 }
 // Old staff addresses → admin.zahabu.co.ke, once ADMIN_LIVE = "1" (set after the Access app covers the new host).
-const OLD_TO_ADMIN = {'/admin':'/photos', '/admin/':'/photos', '/admin/messages':'/messages', '/admin/overview':'/', '/admin/stories':'/stories'};
+const OLD_TO_ADMIN = {'/admin':'/photos', '/admin/':'/photos', '/admin/messages':'/messages', '/admin/overview':'/overview', '/admin/stories':'/stories'};
 function toAdmin(env, url, request) {
   if (env.ADMIN_LIVE !== '1' || !['GET', 'HEAD'].includes(request.method)) return null;
   if (url.hostname === COMMS_HOST && (url.pathname === '/' || url.pathname === '/admin/stories')) return Response.redirect(`https://${ADMIN_HOST}/stories`, 302);

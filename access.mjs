@@ -5,10 +5,10 @@
 
 export const TABS = [['overview', 'Overview'], ['calendar', 'Calendar'], ['stories', 'Stories'], ['photos', 'Photos'], ['messages', 'Messages'], ['tracker', 'Tracker'], ['inventory', 'Inventory']];
 const TAB_IDS = TABS.map(t => t[0]);
-const HOME = {overview: '/', calendar: '/calendar', stories: '/stories', photos: '/photos', messages: '/messages', tracker: '/tracker/', inventory: '/inventory/'};
+const HOME = {overview: '/overview', calendar: '/calendar', stories: '/stories', photos: '/photos', messages: '/messages', tracker: '/tracker/', inventory: '/inventory/'};
 const LEVELS = ['none', 'view', 'edit'];
 const STAFF_DOMAIN = '@zahabu.co.ke';
-const SHARED = new Set(['/admin/logo.png', '/admin/Futura-Regular.ttf', '/admin/favicon.ico', '/admin/staff-access.js', '/admin/api/me', '/admin/api/access-request']);
+const SHARED = new Set(['/start', '/admin/logo.png', '/admin/Futura-Regular.ttf', '/admin/favicon.ico', '/admin/staff-access.js', '/admin/api/me', '/admin/api/access-request']);
 
 // The tab a path on admin.zahabu.co.ke belongs to; 'shared' for files every signed-in person needs; 'users' for the
 // Users tab; null for anything not listed (Zahabu staff only).
@@ -47,6 +47,7 @@ export async function who(env, email) {
 }
 export const level = (user, tab) => user.tabs[tab] || 'none';
 export const firstTab = user => TAB_IDS.find(id => level(user, id) !== 'none');
+export const homeOf = user => HOME[firstTab(user)];
 const now = () => new Date().toISOString();
 const sameOrigin = (request, url) => request.headers.get('origin') === url.origin && request.headers.get('sec-fetch-site') !== 'cross-site';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -169,4 +170,47 @@ export async function accessRoute(request, env, url, user) {
     return json({ok: true});
   }
   return json({error: 'Not found.'}, 404);
+}
+
+// ---------- Public front page (admin.zahabu.co.ke/ is left open in Cloudflare Access: "public path override") ----------
+// Nothing private here: no data, no sign-in state. Both buttons go to /start, which is behind sign-in.
+export function landingPage() {
+  const tools = [['Calendar', 'Events, weekly nights and who’s working them'], ['Tracker', 'Crew work dates and tech details'], ['Inventory', 'Sound, light and stage gear'],
+    ['Stories', 'Articles, mixes and the newsletter'], ['Photos', 'Guest photos from our nights'], ['Messages', 'Vendor and partner enquiries']];
+  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><meta name="theme-color" content="#2f5d3a">
+<title>Zahabu staff tools</title><link rel="icon" href="https://zahabu.co.ke/images/favicon.ico">
+<style>@font-face{font-family:Futura;src:url("https://zahabu.co.ke/fonts/Futura-Regular.ttf") format("truetype");font-display:swap}
+*{box-sizing:border-box;margin:0;padding:0}html,body{min-height:100%}
+body{font-family:Futura,Arial,sans-serif;color:#141814;background:#f3f5f2;line-height:1.5;display:grid;grid-template-rows:auto 1fr auto;min-height:100vh}
+header{padding:22px clamp(20px,5vw,56px);display:flex;justify-content:space-between;align-items:center}
+header img{height:26px}header a{color:#5f6a63;font-size:12px;letter-spacing:.14em;text-transform:uppercase;text-decoration:none}
+main{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);grid-template-areas:'intro doors' 'tools doors';column-gap:clamp(28px,5vw,72px);row-gap:28px;align-content:center;padding:clamp(20px,5vw,56px);max-width:1240px;width:100%;margin:0 auto}
+.kicker{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:#2f5d3a;margin-bottom:14px}
+h1{font-weight:normal;font-size:clamp(40px,6.4vw,84px);line-height:.98;text-transform:uppercase;letter-spacing:-.01em;margin-bottom:20px}
+.lede{font-size:clamp(16px,1.6vw,19px);color:#3c463f;max-width:34em}
+.intro{grid-area:intro;align-self:end}.doors{grid-area:doors;align-self:center}.tools{grid-area:tools;align-self:start;list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.tools li{background:#fff;border:1px solid rgba(20,24,20,.12);border-radius:14px;padding:12px 14px;display:grid;font-size:15px}.tools span{color:#5f6a63;font-size:13px}
+.doors{display:grid;gap:14px}
+.door{display:grid;gap:10px;background:#fff;border:1px solid rgba(20,24,20,.14);border-radius:20px;padding:24px;text-decoration:none;color:inherit;transition:transform .15s,box-shadow .15s}
+.door:hover{transform:translateY(-2px);box-shadow:0 10px 30px rgba(20,24,20,.08)}
+.door.team{background:#2f5d3a;color:#fff;border-color:#2f5d3a}.door.team p{color:#d9e6dc}
+.door small{font-size:11px;letter-spacing:.16em;text-transform:uppercase;opacity:.75}
+.door b{font-weight:normal;font-size:24px;text-transform:uppercase;letter-spacing:.02em}
+.door p{color:#5f6a63;font-size:15px}
+.go{display:inline-flex;align-items:center;gap:8px;justify-self:start;margin-top:4px;padding:11px 18px;border-radius:999px;border:1px solid currentColor;font-size:12px;letter-spacing:.12em;text-transform:uppercase}
+.team .go{background:#fff;color:#2f5d3a;border-color:#fff}.guest .go{background:#141814;color:#fff;border-color:#141814}
+.how{font-size:13px;color:#5f6a63;padding:0 6px}
+footer{padding:18px clamp(20px,5vw,56px);font-size:12px;color:#5f6a63;display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}footer a{color:inherit}
+@media (max-width:820px){main{grid-template-columns:1fr;grid-template-areas:'intro' 'doors' 'tools';align-content:start}.tools{grid-template-columns:1fr 1fr}}
+@media (prefers-reduced-motion:reduce){.door{transition:none}}</style></head>
+<body><header><img src="https://zahabu.co.ke/images/logo-wordmark.png" alt="ZAHABU"><a href="https://zahabu.co.ke/">zahabu.co.ke →</a></header>
+<main><section class="intro"><p class="kicker">Staff tools</p><h1>Behind the scenes at Zahabu</h1>
+<p class="lede">Where the team plans the nights, books the crew, keeps track of the gear and runs Stories. Sound and light crews, vendors and partners can be given the parts they need.</p>
+</section>
+<section class="doors">
+<a class="door team" href="/start"><small>On the Zahabu team</small><b>Staff sign-in</b><p>Use your @zahabu.co.ke address: on the next screen choose <strong>Zoho</strong>.</p><span class="go">Sign in with Zoho →</span></a>
+<a class="door guest" href="/start"><small>Working with us</small><b>Get access</b><p>Type your email on the next screen and we’ll send you a sign-in code. First time? Tell us who you are and what you need; the team approves each person.</p><span class="go">Sign in with an email code →</span></a>
+<p class="how">Already approved? Either button takes you straight in.</p></section>
+<ul class="tools" aria-label="What’s inside">${tools.map(([n, d]) => `<li>${n}<span>${d}</span></li>`).join('')}</ul></main>
+<footer><span>© Zahabu, Nairobi</span><a href="https://zahabu.co.ke/">Back to the Zahabu website</a></footer></body></html>`, {headers: {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300', 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer'}});
 }

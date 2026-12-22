@@ -580,3 +580,19 @@ month/week/list views, phone calendar feed; staff only.
   PIN), second after "Zahabu staff". Access login page customised: name ZAHABU, logo zahabu.co.ke/images/logo-wordmark.png,
   header + message explaining Zoho for staff / email code for others. Checked with curl: live sign-in page shows the
   wording, the email box and Zoho. Not yet tried end to end with a real outside email.
+
+## 2026-12-22 (evening): public landing page at admin.zahabu.co.ke/
+
+- User tested the email-code sign-up with their Santuri address: "worked like charm". Cloudflare's own login page only
+  takes name/logo/text/background colour on the free plan (full custom HTML needs a paid plan), so we made our own.
+- `access.mjs` `landingPage()`: public front page (Zahabu look; "Behind the scenes at Zahabu", Staff sign-in (Zoho) and
+  Get access (email code) cards, the tools listed). No data, no sign-in state; only GET/HEAD; public cache 5 min; fonts
+  and logo from zahabu.co.ke. Both buttons go to **/start** (behind sign-in): staff/approved → first tab (staff:
+  /overview), others → welcome/waiting page. **Overview moved from / to /overview** (all menus, HOME, old
+  /admin/overview forward); someone without Overview hitting /overview is sent to their first tab.
+- Zero Trust: photos app → Public path overrides → `/` only (exact; "Matching requests skip Access").
+- Deployed: inventory 1464c9b4, photos fa164b1a, tracker 49b5e1eb (only tracker.html differed beforehand: menu link).
+- Verified: tests pass (landing public/same for all/no data, POST refused, /start); live curl: / 200 with the page;
+  /start, /overview, /calendar, /users, /tracker/, /inventory/, /admin/api/*, /index.html, /%2e/calendar, /?x=1 all 302
+  to sign-in. In the user's browser: landing shows, Staff sign-in → Overview (already signed in). Phone layout checked
+  in the preview (sign-in cards before the tool tiles). Not checked: real phone, email-code path from the landing page.

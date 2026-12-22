@@ -2,7 +2,7 @@
 // can't use, adds Users (with the number of people waiting) for admins, and on a view-only tab marks the page
 // (class "viewonly" on <html>) and shows a note. The server enforces all of it; this only tidies the screen.
 (async function () {
-  const tabOf = path => path === '/' || path === '/overview' ? 'overview' : path.startsWith('/tracker') ? 'tracker' : path.startsWith('/inventory') ? 'inventory'
+  const tabOf = path => path === '/overview' ? 'overview' : path.startsWith('/tracker') ? 'tracker' : path.startsWith('/inventory') ? 'inventory'
     : path.startsWith('/users') ? 'users' : (path.match(/^\/(calendar|stories|photos|messages)/) || [])[1] || null;
   let me;
   try { const r = await fetch('/admin/api/me', {credentials: 'same-origin'}); if (!r.ok) return; me = await r.json(); } catch { return; }
