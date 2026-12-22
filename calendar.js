@@ -254,6 +254,7 @@
     $('crewRows').innerHTML = ''; (v.crew?.length ? v.crew : [{}]).forEach(crewRow);
   }
   async function openEvent(item, date, time) {
+    if (document.documentElement.classList.contains('viewonly')) { if (item) openDay(item.date); return; }
     $('evErr').textContent = ''; $('evMeta').textContent = '';
     $('fCat').innerHTML = state.categories.filter(c => c.id !== state.google?.categoryId).map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
     if (!item) {

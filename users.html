@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Users · Zahabu</title>
+  <link rel="icon" href="/admin/favicon.ico">
+  <style>
+    @font-face { font-family:Futura; src:url("/admin/Futura-Regular.ttf") format("truetype"); font-display:swap; }
+    :root { --ink:#141814; --muted:#5f6a63; --line:rgba(20,24,20,.16); --paper:#fff; --soft:#f3f5f2; --forest:#2f5d3a; --danger:#a3312b; --crew:#141814; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:Futura, Arial, sans-serif; color:var(--ink); background:var(--soft); line-height:1.45; }
+    button, input, select, textarea { font:inherit; color:inherit; }
+    button { cursor:pointer; }
+    a { color:inherit; }
+    [hidden] { display:none !important; }
+    :focus-visible { outline:2px solid var(--ink); outline-offset:2px; }
+
+    header { display:flex; align-items:center; gap:16px; flex-wrap:wrap; padding:20px clamp(16px, 4vw, 40px); background:var(--paper); border-bottom:1px solid var(--line); }
+    header img { width:96px; display:block; }
+    .nav { display:flex; gap:6px; margin-right:auto; flex-wrap:wrap; }
+    .nav a { padding:8px 14px; border-radius:999px; font-size:12px; letter-spacing:.14em; text-transform:uppercase; text-decoration:none; }
+    .nav a[aria-current="page"] { background:var(--ink); color:#fff; }
+    .who { font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
+
+    main { padding:28px clamp(12px, 3vw, 36px) 64px; max-width:1480px; margin:0 auto; }
+    h1 { font-weight:normal; font-size:clamp(26px, 4vw, 36px); text-transform:uppercase; letter-spacing:.02em; }
+    .intro { color:var(--muted); margin-top:4px; max-width:700px; font-size:15px; }
+
+    .btn { display:inline-flex; align-items:center; gap:6px; padding:9px 16px; border-radius:999px; border:1px solid var(--ink); background:var(--paper); font-size:12px; letter-spacing:.1em; text-transform:uppercase; text-decoration:none; white-space:nowrap; }
+    .btn.primary { background:var(--ink); color:#fff; }
+    .btn.primary:hover { background:var(--forest); border-color:var(--forest); }
+    .btn.danger { color:var(--danger); border-color:var(--danger); }
+    .btn.plain { border-color:var(--line); }
+    .btn:disabled { opacity:.5; cursor:wait; }
+
+    .bar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:22px 0 12px; }
+    .bar .title { font-size:20px; text-transform:uppercase; letter-spacing:.04em; min-width:12ch; }
+    .bar .push { margin-left:auto; display:flex; flex-wrap:wrap; gap:8px; }
+    .arrows { display:inline-flex; gap:4px; }
+    .arrows button { width:38px; height:38px; border-radius:50%; border:1px solid var(--line); background:var(--paper); font-size:18px; line-height:1; }
+    .seg { display:inline-flex; padding:3px; border:1px solid var(--line); border-radius:999px; background:var(--paper); }
+    .seg button { border:0; background:none; padding:7px 14px; border-radius:999px; font-size:12px; letter-spacing:.1em; text-transform:uppercase; }
+    .seg button[aria-pressed="true"] { background:var(--ink); color:#fff; }
+
+    .chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px; }
+    .chip { display:inline-flex; align-items:center; gap:7px; padding:6px 12px; border-radius:999px; border:1px solid var(--line); background:var(--paper); font-size:13px; }
+    .chip i, .dot { width:10px; height:10px; border-radius:50%; background:var(--c); display:inline-block; flex:none; }
+    .chip[aria-pressed="false"] { opacity:.45; text-decoration:line-through; }
+
+    .panel { background:var(--paper); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+    .message { padding:48px 20px; text-align:center; color:var(--muted); }
+    .message.error { color:var(--danger); }
+
+    main { max-width:1100px; }
+    section.box { background:var(--paper); border:1px solid var(--line); border-radius:14px; padding:18px 20px; margin-top:18px; }
+    section.box > h2 { font-weight:normal; font-size:14px; letter-spacing:.14em; text-transform:uppercase; margin-bottom:10px; display:flex; gap:10px; align-items:center; }
+    .count { font-size:12px; color:var(--muted); letter-spacing:.06em; }
+    .person { border-top:1px solid var(--line); padding:14px 0; display:grid; gap:8px; }
+    .person:first-of-type { border-top:0; }
+    .person .top { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:baseline; }
+    .person .name { font-size:18px; }
+    .person .mail { color:var(--muted); font-size:14px; word-break:break-all; }
+    .person .meta { color:var(--muted); font-size:13px; }
+    .person .why { font-size:15px; white-space:pre-wrap; background:var(--soft); border-radius:10px; padding:10px 12px; }
+    .tabs { display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); gap:6px 10px; }
+    .tabs label { display:grid; gap:3px; font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
+    .tabs select, .add input { font-size:15px; letter-spacing:0; text-transform:none; color:var(--ink); padding:7px 9px; border:1px solid var(--line); border-radius:9px; background:var(--paper); width:100%; }
+    .tabs select.view { background:#eef3fb; } .tabs select.edit { background:#e8f2ea; }
+    .acts { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    .btn.danger { color:var(--danger); border-color:var(--danger); }
+    .err { color:var(--danger); font-size:14px; }
+    .ok { color:var(--forest); font-size:14px; }
+    .none { color:var(--muted); font-size:14px; }
+    .add { display:grid; grid-template-columns:1.3fr 1fr; gap:8px; }
+    .adminrow { display:flex; gap:10px; align-items:center; padding:6px 0; border-top:1px solid var(--line); }
+    .adminrow:first-of-type { border-top:0; }
+    .adminrow span { margin-right:auto; word-break:break-all; }
+    ol.how { padding-left:20px; font-size:14px; color:var(--muted); display:grid; gap:4px; }
+    @media (max-width:560px) { .add { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <img src="/admin/logo.png" alt="Zahabu">
+    <nav class="nav"><a href="https://admin.zahabu.co.ke/">Overview</a><a href="https://admin.zahabu.co.ke/calendar">Calendar</a><a href="https://admin.zahabu.co.ke/stories">Stories</a><a href="https://admin.zahabu.co.ke/photos">Photos</a><a href="https://admin.zahabu.co.ke/messages">Messages</a><a href="https://admin.zahabu.co.ke/tracker/">Tracker</a><a href="https://admin.zahabu.co.ke/inventory/">Inventory</a></nav>
+    <span class="who" id="who"></span>
+  </header>
+  <main>
+    <h1>Users</h1>
+    <p class="intro">People from outside Zahabu who can use these tools. Zahabu staff (@zahabu.co.ke) always have every tab and don’t appear here. For each person choose, tab by tab: <b>None</b>, <b>View</b> (look only) or <b>Edit</b>.</p>
+    <p class="err" id="err" role="alert"></p>
+
+    <section class="box"><h2>Waiting for approval <span class="count" id="nPending"></span></h2><div id="pending"></div></section>
+    <section class="box"><h2>People with access <span class="count" id="nApproved"></span></h2><div id="approved"></div></section>
+    <section class="box"><h2>Add someone yourself</h2>
+      <p class="none" style="margin-bottom:10px">Give an address access before they ask. They then sign in at admin.zahabu.co.ke with an email code sent to that address.</p>
+      <form id="addForm" class="person" style="border:0;padding:0">
+        <div class="add"><input id="addEmail" type="email" placeholder="their@email.com" aria-label="Email" required><input id="addName" placeholder="Name (optional)" aria-label="Name" maxlength="80"></div>
+        <div class="tabs" id="addTabs"></div>
+        <div class="acts"><button class="btn primary">Give access</button><span class="ok" id="addOk"></span></div>
+      </form>
+    </section>
+    <section class="box"><h2>Declined <span class="count" id="nDeclined"></span></h2><div id="declined"></div></section>
+    <section class="box"><h2>Admins</h2>
+      <p class="none" style="margin-bottom:8px">Admins can approve people and change their tabs. Zahabu addresses only.</p>
+      <div id="admins"></div>
+      <form id="adminForm" class="acts" style="margin-top:10px"><input id="adminEmail" type="email" placeholder="name@zahabu.co.ke" aria-label="Zahabu address" style="flex:1;min-width:220px;font-size:15px;padding:8px 10px;border:1px solid var(--line);border-radius:9px"><button class="btn">Make admin</button></form>
+    </section>
+    <section class="box"><h2>How outside people sign in</h2>
+      <ol class="how"><li>They go to <b>admin.zahabu.co.ke</b> and choose <b>One-time PIN</b> (email code), type their address and the code Cloudflare emails them.</li>
+      <li>The first time, they fill in a short request (name, organisation, what they need). It shows up here.</li>
+      <li>Once you approve them, they see only the tabs you gave them. Changes here apply straight away.</li></ol>
+    </section>
+  </main>
+  <script src="/admin/users.js"></script>
+  <script src="/admin/staff-access.js" defer></script>
+</body>
+</html>

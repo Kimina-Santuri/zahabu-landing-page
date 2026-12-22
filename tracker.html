@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="tracker.css">
   <script src="tracker-calendar.js" defer></script>
   <script src="tracker.js" defer></script>
+  <script src="/admin/staff-access.js" defer></script>
   <style id="staff-skin">
     /* Same look as the other staff pages (Overview, Messages...): plain header and menu, white panels, no garden photo. */
     :root { --glass:#fff; --glass-strong:#fff; --glass-border:rgba(20,24,20,.16); }
@@ -20,6 +21,8 @@
     .snav a { padding:8px 14px; border-radius:999px; font:12px/1.5 Futura, Arial, sans-serif; letter-spacing:.14em; text-transform:uppercase; text-decoration:none; color:#141814; }
     .snav a[aria-current="page"] { background:#141814; color:#fff; }
     .staffbar .who { font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:#5f6a63; }
+    .viewonly .entry-panel { display:none !important; }
+    .viewonly .records-panel { grid-column:1 / -1; }
   </style>
 </head>
 <body>

@@ -190,6 +190,10 @@
     button.dayopen { border:0; background:none; font:inherit; letter-spacing:inherit; text-transform:inherit; color:inherit; padding:0; text-align:left; text-decoration:underline; text-decoration-color:var(--line); text-underline-offset:4px; }
     @media (max-width:520px) { dl.tk { grid-template-columns:1fr; gap:2px; } dl.tk dd { margin-bottom:8px; } }
     @media (max-width:520px) { .row2, .row3 { grid-template-columns:1fr; } }
+    /* View-only people (staff-access.js) */
+    .viewonly #add, .viewonly #catsBtn, .viewonly [data-edit], .viewonly #dayAdd, .viewonly #feedRenew, .viewonly #gSync, .viewonly [data-new] { display:none !important; }
+    .viewonly .wkcol, .viewonly .wkcell { cursor:default; }
+    .outsider #feedBtn { display:none !important; }
   </style>
 </head>
 <body>
@@ -305,5 +309,6 @@
   </form></dialog>
 
   <script src="/admin/calendar.js"></script>
+  <script src="/admin/staff-access.js" defer></script>
 </body>
 </html>

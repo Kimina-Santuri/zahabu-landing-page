@@ -49,6 +49,7 @@
 
     .empty, .message { padding:48px 20px; text-align:center; color:var(--muted); background:var(--paper); border:1px dashed var(--line); border-radius:14px; }
     .message.error { color:var(--danger); }
+    .viewonly .actions { display:none !important; }
   </style>
 </head>
 <body>
@@ -71,5 +72,6 @@
     <p class="empty" id="empty" hidden></p>
   </main>
   <script src="/admin/admin.js" defer></script>
+  <script src="/admin/staff-access.js" defer></script>
 </body>
 </html>

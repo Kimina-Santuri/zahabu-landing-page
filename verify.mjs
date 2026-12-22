@@ -1170,3 +1170,107 @@ console.log('Verified stories: staff-only editor API, body checks and escaping, 
   globalThis.fetch = realFetch;
   console.log('Verified Google Calendar: reader (zones, repeats, changes, cancellations, all-day), sync, unchanged check, follows changes, errors keep the last copy, read-only, category kept, Tracker join, phone feed, cron.');
 }
+
+// ---------- Outside people: sign-up, approval, tabs with view/edit (access.mjs, migration 0017) ----------
+{
+  const { tabFor } = await import('./access.mjs');
+  db.exec(await readFile('migrations/0017_access_users.sql','utf8'));
+  db.exec(await readFile('migrations/0017_access_users.sql','utf8'));
+  const A = 'https://admin.zahabu.co.ke';
+  const base = {...photoEnv, LOCAL_DEV:true, TRACKER:{fetch:req => worker.fetch(req, env)}, INVENTORY:{fetch:req => inventoryWorker.fetch(req, inventoryEnv)}};
+  const as = email => ({...base, PREVIEW_EMAIL:email});
+  const go = (email, path, method = 'GET', body, headers = {}) => photosWorker.fetch(new Request(A + path, {method, redirect:'manual',
+    headers:{...(method === 'GET' ? {} : {origin:A}), ...(body ? {'content-type':'application/json'} : {}), ...headers}, ...(body ? {body:JSON.stringify(body)} : {})}), as(email));
+  const boss = 'superadmin@zahabu.co.ke', staffer = 'wanjiru@zahabu.co.ke', guest = 'guest@gmail.com', other = 'other@yahoo.com';
+
+  // Every page and API belongs to a tab (unknown /admin paths stay staff-only)
+  for (const [path, tab] of [['/', 'overview'], ['/admin/api/cloudflare', 'overview'], ['/calendar', 'calendar'], ['/admin/api/calendar/events', 'calendar'], ['/stories', 'stories'],
+    ['/admin/api/story-images', 'stories'], ['/admin/api/subscribers', 'stories'], ['/admin/api/mixes/x', 'stories'], ['/admin/stories/x/preview', 'stories'], ['/photos', 'photos'], ['/admin/media/full/x.jpg', 'photos'],
+    ['/messages', 'messages'], ['/admin/vendors/x', 'messages'], ['/admin/vendor-media/x/0.jpg', 'messages'], ['/tracker/api/work-dates', 'tracker'], ['/inventory/api/items', 'inventory'],
+    ['/users', 'users'], ['/admin/api/users', 'users'], ['/admin/api/me', 'shared'], ['/admin/logo.png', 'shared'], ['/admin/something-new', null], ['/admin/api/whatever', null]]) assert.equal(tabFor(path), tab, path);
+
+  // Staff: everything, as before; only admins see Users
+  let me = await (await go(staffer, '/admin/api/me')).json();
+  assert.ok(me.staff && !me.admin && me.tabs.calendar === 'edit' && me.tabs.inventory === 'edit');
+  assert.equal((await go(staffer, '/users')).status, 403, 'staff who aren’t admins don’t get Users');
+  assert.equal((await go(staffer, '/admin/api/users')).status, 403);
+  assert.equal((await go(staffer, '/stories')).status, 200);
+  me = await (await go(boss, '/admin/api/me')).json();
+  assert.ok(me.admin, 'Kimina is an admin');
+  assert.equal((await go(boss, '/users')).status, 200);
+
+  // Outsider: asks for access; nothing else until approved
+  let r = await go(guest, '/');
+  assert.equal(r.status, 403); assert.match(await r.text(), /Welcome to Zahabu[\s\S]*Ask for access/);
+  assert.equal((await go(guest, '/calendar')).status, 403);
+  assert.equal((await go(guest, '/admin/api/calendar?from=2026-12-01&to=2026-12-31')).status, 403);
+  assert.equal((await go(guest, '/tracker/api/work-dates')).status, 403, 'Tracker data hidden too');
+  assert.equal((await go(guest, '/admin/logo.png')).status, 200, 'logo for the request page');
+  assert.equal((await go(guest, '/admin/api/access-request', 'POST', {name:'Guest', reason:'Help with the calendar'}, {origin:'https://evil.example'})).status, 403, 'other sites can’t ask for people');
+  assert.equal((await go(guest, '/admin/api/access-request', 'POST', {name:'', reason:''})).status, 400);
+  assert.equal((await go(guest, '/admin/api/access-request', 'POST', {name:'Guest <b>', organisation:'Sound Co', reason:'Help with the calendar'})).status, 200);
+  r = await go(guest, '/'); assert.match(await r.text(), /Waiting for approval/); assert.doesNotMatch(await (await go(guest, '/')).text(), /<b>,/, 'names escaped');
+  assert.equal((await go(staffer, '/admin/api/access-request', 'POST', {name:'x', reason:'y'})).status, 400, 'staff needn’t ask');
+  me = await (await go(boss, '/admin/api/me')).json(); assert.equal(me.pending, 1, 'admin sees one waiting');
+
+  // Admin approves: calendar view, tracker edit, inventory view
+  let list = await (await go(boss, '/admin/api/users')).json();
+  assert.deepEqual(list.users.map(u => [u.email, u.status, u.organisation]), [[guest, 'pending', 'Sound Co']]);
+  assert.ok(list.admins.includes(boss) && !list.users.some(u => u.email === boss), 'staff not listed as users');
+  const put = (email, body, who = boss, headers) => go(who, `/admin/api/users/${encodeURIComponent(email)}`, 'PUT', body, headers);
+  assert.equal((await put(guest, {status:'approved', tabs:{}})).status, 400, 'at least one tab');
+  assert.equal((await put(guest, {status:'approved', tabs:{calendar:'view'}}, staffer)).status, 403, 'only admins approve');
+  assert.equal((await put(guest, {status:'approved', tabs:{calendar:'view'}}, boss, {origin:'https://evil.example'})).status, 403);
+  assert.equal((await put(guest, {status:'approved', tabs:{calendar:'view', tracker:'edit', inventory:'view', bogus:'edit', stories:'admin'}})).status, 200);
+  me = await (await go(guest, '/admin/api/me')).json();
+  assert.deepEqual(me.tabs, {calendar:'view', tracker:'edit', inventory:'view'}, 'only real tabs and levels kept');
+
+  // Approved outsider: only their tabs, view = look only
+  r = await go(guest, '/'); assert.equal(r.status, 302); assert.equal(r.headers.get('location'), A + '/calendar', 'home goes to their first tab');
+  assert.equal((await go(guest, '/calendar')).status, 200);
+  assert.equal((await go(guest, '/admin/api/calendar?from=2026-12-01&to=2026-12-31')).status, 200, 'can look at the calendar');
+  assert.equal((await go(guest, '/admin/api/calendar/events', 'POST', {title:'x', categoryId:1, startDate:'2026-12-30'})).status, 403, 'but not change it');
+  assert.equal((await go(guest, '/admin/api/calendar/google/sync', 'POST')).status, 403);
+  assert.equal((await go(guest, '/admin/api/calendar/feed')).status, 403, 'phone-calendar link is for staff only');
+  assert.equal((await go(staffer, '/admin/api/calendar/feed')).status, 200);
+  r = await go(guest, '/stories'); assert.equal(r.status, 403); assert.match(await r.text(), /Not available[\s\S]*Calendar[\s\S]*Tracker/);
+  for (const path of ['/admin/api/stories', '/admin/api/overview', '/admin/api/messages', '/admin/api/photos', '/photos', '/users', '/admin/api/users', '/admin/something-new']) assert.equal((await go(guest, path)).status, 403, path);
+  const crew = {id:'guest-1', date:'2026-12-20', eventName:'Guest edit', workType:'Event', status:'Planned', lead:'Lead', supports:[], notes:'', approvedBy:''};
+  assert.equal((await go(guest, '/tracker/api/work-dates', 'PUT', crew)).status, 200, 'edit on the Tracker');
+  await go(guest, '/tracker/api/work-dates?id=guest-1', 'DELETE');
+  assert.equal((await (await go(guest, '/inventory/api/me')).json()).canEdit, false, 'inventory view only');
+  assert.equal((await (await go(guest, '/inventory/api/me', 'GET', null, {'x-zahabu-access':'edit'})).json()).canEdit, false, 'can’t claim edit by sending the header');
+  assert.equal((await go(guest, '/inventory/api/items', 'POST', {name:'x'})).status, 403);
+  assert.equal((await (await go(staffer, '/inventory/api/me')).json()).canEdit, true, 'staff still edit the inventory');
+  await put(guest, {status:'approved', tabs:{calendar:'edit', inventory:'edit'}});
+  assert.equal((await (await go(guest, '/inventory/api/me')).json()).canEdit, true, 'inventory edit when given');
+  assert.equal((await go(guest, '/tracker/api/work-dates')).status, 403, 'tabs taken away apply at once');
+  r = await go(guest, '/admin/api/calendar/events', 'POST', {title:'Guest event', categoryId:1, startDate:'2026-12-30'});
+  assert.equal(r.status, 200, 'calendar edit when given');
+  await go(boss, `/admin/api/calendar/events/${(await r.json()).id}`, 'DELETE');
+
+  // Decline, forget, add directly, admins
+  await go(other, '/admin/api/access-request', 'POST', {name:'Other', reason:'Please'});
+  assert.equal((await put(other, {status:'declined'})).status, 200);
+  assert.match(await (await go(other, '/')).text(), /No access/);
+  assert.equal((await go(other, '/admin/api/access-request', 'POST', {name:'Other', reason:'Again'})).status, 409, 'declined can’t keep asking');
+  assert.equal((await go(boss, `/admin/api/users/${encodeURIComponent(other)}`, 'DELETE')).status, 200);
+  assert.match(await (await go(other, '/')).text(), /Ask for access/, 'forgotten: can ask again');
+  assert.equal((await put('new.person@gmail.com', {status:'approved', name:'New', tabs:{overview:'view'}})).status, 200, 'add someone before they ask');
+  assert.equal((await go('new.person@gmail.com', '/')).status, 200);
+  assert.equal((await go('new.person@gmail.com', '/admin/api/cloudflare', 'POST')).status, 403);
+  assert.equal((await put(staffer, {status:'approved', tabs:{overview:'view'}})).status, 400, 'staff aren’t limited here');
+  assert.equal((await go(boss, '/admin/api/admins', 'POST', {email:'guest@gmail.com'})).status, 400, 'admins are Zahabu addresses');
+  assert.equal((await go(boss, '/admin/api/admins', 'POST', {email:staffer})).status, 200);
+  assert.ok((await (await go(staffer, '/admin/api/me')).json()).admin, 'new admin');
+  assert.equal((await go(boss, `/admin/api/admins/${encodeURIComponent(boss)}`, 'DELETE')).status, 400, 'can’t remove yourself');
+  assert.equal((await go(boss, `/admin/api/admins/${encodeURIComponent(staffer)}`, 'DELETE')).status, 200);
+  assert.ok(!(await (await go(staffer, '/admin/api/me')).json()).admin);
+  assert.equal((await go(guest, '/admin/api/access-request', 'POST', {name:'x', reason:'y'})).status, 409);
+
+  // Pages load the menu script
+  for (const f of ['overview.html', 'messages.html', 'stories.html', 'admin.html', 'calendar.html', 'tracker.html', 'inventory.html', 'users.html']) assert.match(await readFile(f, 'utf8'), /\/admin\/staff-access\.js/, f);
+  assert.equal((await go(guest, '/admin/staff-access.js')).status, 200);
+  db.exec("DELETE FROM access_users WHERE email <> 'superadmin@zahabu.co.ke'");
+  console.log('Verified outside people: request access, waiting/declined pages, admin-only approval, tabs with view/edit (calendar, tracker, inventory), header can’t be faked, add directly, forget, admins.');
+}

@@ -288,7 +288,7 @@ export function createCalendar({json}) {
         bodies.push(text);
       }
       const today = nairobiToday();
-      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(today + '\n' + bodies.join('\n'))));
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(today + '\n' + bodies.join('\n').replace(/^DTSTAMP:.*$/gm, ''))));
       const hash = [...digest].map(b => b.toString(16).padStart(2, '0')).join('');
       const old = await settings(env, ['google_hash']);
       if (old.google_hash === hash) {

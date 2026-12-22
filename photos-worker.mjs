@@ -9,6 +9,7 @@
 
 import { createStories } from './stories.mjs';
 import { createCalendar } from './calendar.mjs';
+import { who, tabFor, level, firstTab, waitingPage, noTabPage, accessRoute } from './access.mjs';
 
 const MAX_PHOTOS_PER_SUBMISSION = 5;
 const MAX_FULL_BYTES = 3 * 1024 * 1024;
@@ -120,7 +121,7 @@ function base64UrlToBytes(value) {
 let accessKeys = {fetchedAt:0, keys:[]};
 
 export async function accessEmail(request, env) {
-  if (env.LOCAL_DEV) return 'preview@localhost';
+  if (env.LOCAL_DEV) return env.PREVIEW_EMAIL || 'preview@localhost';  // PREVIEW_EMAIL: tests sign in as others
   if (!env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUD) return null;
   const token = request.headers.get('cf-access-jwt-assertion');
   if (!token) return null;
@@ -675,6 +676,8 @@ export async function cloudflareNightly(env) {
 async function handleAdmin(request, env, url) {
   const email = await accessEmail(request, env);
   if (!email) return new Response('Staff sign-in required.', {status:403});
+  // Access APIs (me, requests, Users tab). On admin.zahabu.co.ke adminHost answers these first; this covers the preview.
+  if (/^\/admin\/api\/(me|access-request|users|admins)(\/|$)/.test(url.pathname)) return accessRoute(request, env, url, await who(env, email));
 
   const storiesResponse = await stories.adminRoute(request, env, url, email);
   if (storiesResponse) return storiesResponse;
@@ -740,7 +743,8 @@ async function handleAdmin(request, env, url) {
     : url.pathname === '/admin/messages' ? '/admin/messages.html'
     : url.pathname === '/admin/overview' ? '/admin/overview.html'
     : url.pathname === '/admin/stories' ? '/admin/stories.html'
-    : url.pathname === '/admin/calendar' ? '/admin/calendar.html' : url.pathname;
+    : url.pathname === '/admin/calendar' ? '/admin/calendar.html'
+    : url.pathname === '/admin/users' ? '/admin/users.html' : url.pathname;
   const asset = PHOTO_ASSETS[assetPath];
   if (!asset) return new Response('Not found', {status:404});
   return new Response(Uint8Array.from(atob(asset.data), char => char.charCodeAt(0)), {headers:{
@@ -760,17 +764,37 @@ const STAFF_ORIGIN = 'https://admin.zahabu.co.ke';
 // /inventory prefix taken off; their data and code stay where they were. /admin/... keeps serving the APIs, media and
 // vendor pages the photo/message/story pages already call.
 const ADMIN_HOST = 'admin.zahabu.co.ke';
-const ADMIN_PAGES = {'/':'/admin/overview', '/overview':'/admin/overview', '/photos':'/admin', '/messages':'/admin/messages', '/stories':'/admin/stories', '/calendar':'/admin/calendar'};
+const ADMIN_PAGES = {'/':'/admin/overview', '/overview':'/admin/overview', '/photos':'/admin', '/messages':'/admin/messages', '/stories':'/admin/stories', '/calendar':'/admin/calendar', '/users':'/admin/users'};
 async function adminHost(request, env, url) {
   const path = url.pathname;
   if (path === '/tracker' || path === '/inventory') return Response.redirect(`${url.origin}${path}/${url.search}`, 301);
   const email = await accessEmail(request, env);
   if (!email) return new Response('Staff sign-in required.', {status:403});
+  // Who may see which tab (access.mjs): staff everything; approved outside people per tab (view or edit).
+  const user = await who(env, email);
+  const tab = tabFor(path), api = path.startsWith('/admin/api/');
+  if (tab === 'shared' && (path === '/admin/api/me' || path === '/admin/api/access-request')) return accessRoute(request, env, url, user);
+  if (!user.staff && user.status !== 'approved' && tab !== 'shared') return api ? json({error:'You don’t have access yet.'}, 403) : waitingPage(user);
+  if (tab === 'users') {
+    if (!user.admin) return api ? json({error:'Only admins can manage access.'}, 403) : noTabPage(user, 'users');
+    if (path.startsWith('/admin/api/')) return accessRoute(request, env, url, user);
+  } else if (tab === null) {
+    if (!user.staff) return api ? json({error:'Not available.'}, 403) : noTabPage(user, null);
+  } else if (tab !== 'shared') {
+    const lvl = level(user, tab);
+    if (lvl === 'none') {
+      if (path === '/' && firstTab(user)) return Response.redirect(`${url.origin}${{calendar:'/calendar', stories:'/stories', photos:'/photos', messages:'/messages', tracker:'/tracker/', inventory:'/inventory/'}[firstTab(user)]}`, 302);
+      return api || path.includes('/api/') ? json({error:'Not available.'}, 403) : noTabPage(user, tab);
+    }
+    if (lvl === 'view' && !['GET', 'HEAD'].includes(request.method)) return json({error:'You can look at this tab but not change it.'}, 403);
+  }
   for (const [prefix, binding, home] of [['/tracker/', 'TRACKER', '/tracker.html'], ['/inventory/', 'INVENTORY', '/']]) {
     if (!path.startsWith(prefix)) continue;
     if (!env[binding]) return new Response('This tool isn’t connected yet.', {status:503});
     const rest = path.slice(prefix.length - 1);
-    return env[binding].fetch(new Request(`${url.origin}${rest === '/' ? home : rest}${url.search}`, request));
+    const forwarded = new Request(`${url.origin}${rest === '/' ? home : rest}${url.search}`, request);
+    forwarded.headers.set('x-zahabu-access', level(user, prefix === '/tracker/' ? 'tracker' : 'inventory'));  // overwrites anything sent in
+    return env[binding].fetch(forwarded);
   }
   if (ADMIN_PAGES[path]) return handleAdmin(request, env, new URL(ADMIN_PAGES[path], url));
   if (path.startsWith('/admin/')) return handleAdmin(request, env, url);

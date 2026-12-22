@@ -530,3 +530,48 @@ month/week/list views, phone calendar feed; staff only.
 - Verified: build + `node verify.mjs` pass; preview screenshots of month and week at 1500 px (preview seeds given the
   same times). Not deployed or committed.
 - **Live 2026-12-22 (user: "yes deploy it and push"):** photos Worker `f80a3596`; /calendar behind sign-in (302).
+
+## 2026-12-22 (later): outside people — sign-up, approval, tabs with view/edit (LIVE; email codes not yet on)
+
+- User: sign-up for non-Zahabu emails, a Users tab where they approve people and assign views. Choices: email code
+  (Cloudflare Access one-time PIN) for outsiders, staff keep Zoho; only Kimina approves (admins = Zahabu addresses on
+  the Users tab); per tab None / View / Edit; @zahabu.co.ke staff unchanged (everything, not listed).
+- `migrations/0017_access_users.sql`: `access_users` (email, name, organisation, reason, status pending/approved/
+  declined, tabs JSON, is_admin, requested/decided/last seen); seeds superadmin@zahabu.co.ke as admin. Safe to re-run.
+- `access.mjs`: `tabFor(path)` maps every admin.zahabu.co.ke page/API to overview, calendar, stories, photos, messages,
+  tracker, inventory, users, shared (logo, font, menu script, /admin/api/me, access request) or null (anything not
+  listed: staff only, so new endpoints are closed to outsiders by default). The phone-calendar link API is staff only
+  (one shared private link). `who()`: staff = @zahabu.co.ke (preview@localhost in LOCAL_DEV, also admin). Pages for
+  outsiders: Request access form → Waiting for approval → (approved) their tabs; Declined; "Not available" with links to
+  their tabs; "/" redirects to their first tab. View = only GET/HEAD; anything else 403.
+- `photos-worker.mjs` `adminHost`: the gate runs before everything (incl. tracker/inventory pass-through). It sets
+  `x-zahabu-access` (view/edit) on requests to the Tracker and Inventory, always overwriting what the browser sent;
+  `inventory-worker.mjs` `canEdit` trusts it (that Worker has no public address: workers_dev false, no routes). Tracker
+  writes for view-only people are refused by the gate. `accessEmail` honours `PREVIEW_EMAIL` in LOCAL_DEV (tests,
+  preview). `handleAdmin` also answers the access APIs (for the preview on localhost).
+- `staff-access.js` (all eight staff pages): hides menu tabs the person can't use, adds **Users** (red count of people
+  waiting) for admins, marks view-only tabs (`html.viewonly` + note) and outsiders (`html.outsider`). CSS hides edit
+  controls when view-only on calendar, tracker (form), photos (actions), messages (Mark done); inventory uses its own
+  view-only mode. Stories/Overview: note only (server refuses changes).
+- `users.html`/`users.js` at /users (admins): waiting (reason, tab levels, Approve/Decline), people with access (change
+  levels, Save, Remove access), add someone directly, declined (Forget = may ask again), admins (add/remove Zahabu
+  addresses, not yourself), how outsiders sign in.
+- `preview.mjs`: runs 0017; `PREVIEW_EMAIL=someone@gmail.com node preview.mjs` then http://admin.localhost:5173/ plays
+  admin.zahabu.co.ke as that person.
+- Verified: `node verify.mjs` passes (new block: tab map, staff unchanged, only admins on Users, request flow and
+  escaping, cross-site blocked, approve with levels, view = look only, tracker edit, inventory view/edit and header can't
+  be faked, taken-away tabs apply at once, declined/forget, add directly, admins, feed staff-only, menu script on every
+  page). Preview screenshots: Users page, request form (phone), outsider's calendar view-only, "Not available".
+- Also: Google sync fingerprint now ignores DTSTAMP lines. The 11:00 run saved a "new" copy although nothing had changed, most likely because Google stamps every download with the time (not proven).
+  The 11:00 cron run was confirmed in the live D1 (google_checked_at 11:00:21).
+- **Go-live order matters:** apply 0017 and deploy all three Workers (tracker.html, inventory.html, inventory-worker
+  changed) FIRST; only then add the one-time PIN policy in Zero Trust. The other way round, outsiders would get in
+  before the gate exists. Zero Trust free plan: 50 seats (each person who signs in uses one).
+- First-sign-in page for outsiders is now a welcome/landing page (what the tools are, request form, "On the Zahabu
+  team? sign in with Zoho"). Anyone opening admin.zahabu.co.ke signed out sees Cloudflare's sign-in page first (our
+  code can't run before it): its wording/logo are set in Zero Trust → login page settings (logo
+  https://zahabu.co.ke/images/logo-wordmark.png).
+- **Live 2026-12-22:** 0017 applied (superadmin@zahabu.co.ke admin row checked); Workers deployed: inventory
+  81a2713a, photos a99a36c8, tracker 1c59175c (only tracker.html differed from tracker-view before deploy, by the
+  staff-access line). admin.zahabu.co.ke still Zoho-only (302 to sign-in). Not yet seen signed in by the user;
+  One-time PIN + policy not yet added (user's step).

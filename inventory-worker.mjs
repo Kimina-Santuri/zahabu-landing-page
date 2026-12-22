@@ -26,7 +26,11 @@ function json(value, status = 200) {
   return Response.json(value, {status, headers:{'Cache-Control':'no-store'}});
 }
 
-export function canEdit(email, env) {
+export function canEdit(email, env, request) {
+  // Through admin.zahabu.co.ke the photos Worker sets x-zahabu-access (view/edit) from the Users tab; it always
+  // overwrites what the browser sent, and this Worker has no other public address (workers_dev = false, no routes).
+  const given = request?.headers.get('x-zahabu-access');
+  if (given) return given === 'edit';
   const address = String(email || '').toLowerCase();
   if (!address.includes('@')) return false;
   return (env.EDITOR_EMAILS || '').split(',').map(entry => entry.trim().toLowerCase()).filter(Boolean)
@@ -227,7 +231,7 @@ function servePage(url) {
 
 async function route(request, env, url, email) {
   const {method} = request;
-  if (url.pathname === '/api/me' && method === 'GET') return json({email, canEdit:canEdit(email, env)});
+  if (url.pathname === '/api/me' && method === 'GET') return json({email, canEdit:canEdit(email, env, request)});
   if (url.pathname === '/api/items' && method === 'GET') {
     const {results} = await env.DB.prepare(`${ITEM_SELECT} ORDER BY i.category COLLATE NOCASE, i.name COLLATE NOCASE`).all();
     return json({items:results.map(withCover)});
@@ -241,7 +245,7 @@ async function route(request, env, url, email) {
   if (id && !sub && method === 'GET') return itemDetail(env, id);
 
   // Everything below changes data.
-  if (!canEdit(email, env)) return json({error:'You have view-only access. Ask a tech lead to add you as an editor.'}, 403);
+  if (!canEdit(email, env, request)) return json({error:'You have view-only access. Ask a tech lead to add you as an editor.'}, 403);
   if (request.headers.get('origin') !== url.origin || request.headers.get('sec-fetch-site') === 'cross-site') return json({error:'Request blocked.'}, 403);
   if (!id && method === 'POST') return saveItem(request, env, email, null);
   if (id && !sub && method === 'PUT') return saveItem(request, env, email, id);
