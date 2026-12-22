@@ -62,7 +62,8 @@
     try {
       const d = await api(`/admin/api/calendar?from=${from}&to=${to}`);
       if (state.from !== from) return;  // a newer request is on its way
-      Object.assign(state, {categories: d.categories, items: d.items, crew: d.crew, tracker: d.tracker || [], today: d.today});
+      Object.assign(state, {categories: d.categories, items: d.items, crew: d.crew, tracker: d.tracker || [], today: d.today, google: d.google || {}});
+      showGoogle();
       $('who').textContent = d.email || '';
       draw();
     } catch (e) { $('out').innerHTML = `<p class="message error">${esc(e.message)}</p>`; }
@@ -140,7 +141,7 @@
     wire();
   }
   function wire() {
-    $('out').querySelectorAll('[data-ev]').forEach(b => b.onclick = e => { e.stopPropagation(); openEvent(state.items.find(i => i.key === b.dataset.ev)); });
+    $('out').querySelectorAll('[data-ev]').forEach(b => b.onclick = e => { e.stopPropagation(); const it = state.items.find(i => i.key === b.dataset.ev); it?.google ? openDay(it.date) : openEvent(it); });
     $('out').querySelectorAll('[data-crew]').forEach(b => b.onclick = e => { e.stopPropagation(); openDay(b.dataset.crew); });
     $('out').querySelectorAll('[data-open]').forEach(b => b.onclick = e => { e.stopPropagation(); openDay(b.dataset.open); });
     $('out').querySelectorAll('[data-new]').forEach(b => b.onclick = () => openEvent(null, b.dataset.new));
@@ -177,12 +178,12 @@
   }
   async function openEvent(item, date) {
     $('evErr').textContent = ''; $('evMeta').textContent = '';
-    $('fCat').innerHTML = state.categories.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+    $('fCat').innerHTML = state.categories.filter(c => c.id !== state.google?.categoryId).map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
     if (!item) {
       editing = null;
       $('evHead').textContent = 'New event'; $('scope').hidden = true; $('evDelete').hidden = true;
       fill({startDate: date || state.selected || state.today});
-      $('fCat').value = state.categories[0]?.id ?? '';
+      $('fCat').value = state.categories.find(c => c.id !== state.google?.categoryId)?.id ?? '';
       syncForm(); $('evDialog').showModal(); $('fTitle').focus();
       return;
     }
@@ -262,8 +263,8 @@
     $('dayHead').textContent = fmt(d, {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'}) + (d === state.today ? ' · today' : '');
     const card = it => {
       const cat = catOf(it.categoryId);
-      const meta = [cat?.name, timeText(it), it.place, it.repeat !== 'none' ? `repeats ${it.repeat === 'monthly' ? 'monthly' : it.repeat === 'fortnightly' ? 'every 2 weeks' : 'weekly'}` : '', it.changed ? 'changed for this date' : ''].filter(Boolean);
-      return `<div class="ev" style="--c:${color(it.categoryId)}"><div class="top"><strong>${esc(it.title)}</strong><button class="btn" type="button" data-edit="${esc(it.key)}">Edit</button></div>
+      const meta = [it.google ? 'From Google Calendar' : cat?.name, timeText(it), it.place, it.repeat !== 'none' ? `repeats ${it.repeat === 'monthly' ? 'monthly' : it.repeat === 'fortnightly' ? 'every 2 weeks' : 'weekly'}` : '', it.changed ? 'changed for this date' : ''].filter(Boolean);
+      return `<div class="ev" style="--c:${color(it.categoryId)}"><div class="top"><strong>${esc(it.title)}</strong>${it.google ? '' : `<button class="btn" type="button" data-edit="${esc(it.key)}">Edit</button>`}</div>
         <div class="meta">${meta.map(esc).join(' · ')}</div>${it.notes ? `<div class="notes">${esc(it.notes)}</div>` : ''}
         ${it.crew.length ? `<div class="work"><b class="lbl">Working:</b> ${it.crew.map(chip).join('')}</div>` : ''}</div>`;
     };
@@ -330,6 +331,32 @@
   $('feedRenew').onclick = async () => {
     if (!confirm('Make a new link? The old one stops working, and everyone who added it has to add the new one.')) return;
     try { showFeed((await api('/admin/api/calendar/feed/renew', 'POST')).url); } catch (e) { $('feedErr').textContent = e.message; }
+  };
+
+  // ---------- Google Calendar ----------
+  const ago = iso => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
+  function googleText(g) {
+    if (!g.connected) return 'Not connected yet.';
+    const parts = [];
+    if (g.syncedAt) parts.push(`Connected. ${g.count} date${g.count === 1 ? '' : 's'} from the last 90 days and the next 13 months. Last change picked up ${ago(g.syncedAt)}${g.checkedAt ? `, checked ${ago(g.checkedAt)}` : ''}.`);
+    else parts.push('Connected, waiting for the first sync.');
+    return parts.join(' ');
+  }
+  function showGoogle() {
+    const g = state.google || {};
+    const stale = g.connected && g.checkedAt && Date.now() - Date.parse(g.checkedAt) > 2 * 3600000;
+    $('gWarn').hidden = !(g.connected && (g.error || stale));
+    if (!$('gWarn').hidden) $('gWarn').textContent = `Google Calendar: ${g.error || `last checked ${ago(g.checkedAt)}`}. Open “Google Calendar” above and press Sync now.`;
+    $('gState').textContent = googleText(g);
+    $('gErr').textContent = g.connected && g.error ? g.error : '';
+    $('gSync').hidden = !g.connected;
+  }
+  $('gBtn').onclick = () => { showGoogle(); $('gDialog').showModal(); };
+  $('gSync').onclick = async () => {
+    $('gSync').disabled = true; $('gErr').textContent = ''; $('gState').textContent = 'Reading Google Calendar…';
+    try { state.google = (await api('/admin/api/calendar/google/sync', 'POST')).google; showGoogle(); load(); }
+    catch (e) { $('gErr').textContent = e.message; showGoogle(); }
+    finally { $('gSync').disabled = false; }
   };
 
   function alertBox(msg) { $('out').insertAdjacentHTML('afterbegin', `<p class="message error">${esc(msg)}</p>`); }

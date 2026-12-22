@@ -1039,3 +1039,134 @@ console.log('Verified stories: staff-only editor API, body checks and escaping, 
   for (const f of ['overview.html', 'messages.html', 'stories.html', 'admin.html', 'tracker.html', 'inventory.html']) assert.ok((await readFile(f, 'utf8')).includes('admin.zahabu.co.ke/calendar">Calendar'), `${f} menu has Calendar`);
   console.log('Verified calendar: repeats (weekly, fortnightly, monthly, until), this-date-only changes and skips, events CRUD, staff-only and same-origin, Tracker crew dates, categories, private phone feed (.ics) and the page.');
 }
+
+// ---------- Google Calendar → staff calendar (google-ics.mjs, calendar.mjs, migration 0016) ----------
+{
+  const { parseIcs, expandIcs } = await import('./google-ics.mjs');
+  const { nairobiToday, addDays } = await import('./calendar.mjs');
+  const { GOOGLE_CRON } = await import('./dist/photos/index.js');
+  // Reader: time zones, repeats, skipped dates, one-off changes, cancellations, all-day, multi-day, text clean-up
+  const sample = ['BEGIN:VCALENDAR', 'X-WR-TIMEZONE:Africa/Nairobi',
+    'BEGIN:VEVENT', 'DTSTART;TZID=Africa/Nairobi:20261201T190000', 'DTEND;TZID=Africa/Nairobi:20261201T230000', 'RRULE:FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20261231T205959Z',
+    'EXDATE;TZID=Africa/Nairobi:20261208T190000', 'UID:weekly1@google.com', 'SUMMARY:Textures\\, live', 'LOCATION:Garden', 'DESCRIPTION:Bring <b>cables</b><br>and mics &amp\\; stands',
+    'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:ignore me', 'END:VALARM', 'END:VEVENT',
+    'BEGIN:VEVENT', 'DTSTART;TZID=Africa/Nairobi:20261215T200000', 'DTEND;TZID=Africa/Nairobi:20261215T235000', 'RECURRENCE-ID;TZID=Africa/Nairobi:20261215T190000', 'UID:weekly1@google.com', 'SUMMARY:Textures (late)', 'END:VEVENT',
+    'BEGIN:VEVENT', 'DTSTART;TZID=Africa/Nairobi:20261217T190000', 'RECURRENCE-ID;TZID=Africa/Nairobi:20261217T190000', 'UID:weekly1@google.com', 'STATUS:CANCELLED', 'SUMMARY:Textures', 'END:VEVENT',
+    'BEGIN:VEVENT', 'DTSTART:20261218T170000Z', 'DTEND:20261218T230000Z', 'UID:utc@google.com', 'SUMMARY:Late show', 'END:VEVENT',
+    'BEGIN:VEVENT', 'DTSTART;TZID=Europe/London:20260701T190000', 'DTEND;TZID=Europe/London:20260701T200000', 'UID:bst@google.com', 'SUMMARY:London summer', 'END:VEVENT',
+    'BEGIN:VEVENT', 'DTSTART;TZID=Europe/London:20261201T190000', 'DTEND;TZID=Europe/London:20261201T200000', 'UID:gmt@google.com', 'SUMMARY:London winter', 'END:VEVENT',
+    'BEGIN:VEVENT', 'DTSTART;VALUE=DATE:20261226', 'DTEND;VALUE=DATE:20261229', 'UID:fest@google.com', 'SUMMARY:Boxing day', '  festival', 'END:VEVENT',
+    'BEGIN:VEVENT', 'DTSTART;VALUE=DATE:20261030', 'DTEND;VALUE=DATE:20261031', 'RRULE:FREQ=MONTHLY;BYDAY=-1FR;COUNT=4', 'UID:lastfri@google.com', 'SUMMARY:Staff meeting', 'END:VEVENT',
+    'BEGIN:VEVENT', 'DTSTART;TZID=Africa/Nairobi:20261231T200000', 'DURATION:PT8H', 'RRULE:FREQ=YEARLY', 'UID:nye@google.com', 'SUMMARY:NYE', 'END:VEVENT',
+    'BEGIN:VEVENT', 'DTSTART;TZID=Africa/Nairobi:20261205T100000', 'UID:gone@google.com', 'STATUS:CANCELLED', 'SUMMARY:Cancelled', 'END:VEVENT',
+    'END:VCALENDAR'].join('\r\n');
+  const occ = expandIcs(parseIcs(sample), '2026-06-01', '2027-12-31');
+  const line = o => `${o.date}${o.endDate ? '..' + o.endDate : ''} ${o.allDay ? 'all-day' : o.startTime + '-' + (o.endTime || '')} ${o.title}`;
+  assert.deepEqual(occ.map(line), ['2026-07-01 21:00-22:00 London summer', '2026-10-30 all-day Staff meeting', '2026-11-27 all-day Staff meeting',
+    '2026-12-01 19:00-23:00 Textures, live', '2026-12-01 22:00-23:00 London winter', '2026-12-03 19:00-23:00 Textures, live', '2026-12-10 19:00-23:00 Textures, live',
+    '2026-12-15 20:00-23:50 Textures (late)', '2026-12-18 20:00-02:00 Late show', '2026-12-22 19:00-23:00 Textures, live', '2026-12-24 19:00-23:00 Textures, live',
+    '2026-12-25 all-day Staff meeting', '2026-12-26..2026-12-28 all-day Boxing day festival', '2026-12-29 19:00-23:00 Textures, live', '2026-12-31 19:00-23:00 Textures, live',
+    '2026-12-31 20:00-04:00 NYE', '2027-01-29 all-day Staff meeting', '2027-12-31 20:00-04:00 NYE'],
+    'Google events: zones (incl. summer time), repeats, skips, changes, cancellations, all-day, last Friday, count, duration');
+  assert.equal(occ.find(o => o.title === 'Textures, live').notes, 'Bring cables\nand mics & stands', 'description: HTML removed, alarms ignored');
+  assert.equal(occ.find(o => o.title === 'Textures, live').place, 'Garden');
+  assert.equal(expandIcs(parseIcs(sample), '2026-12-02', '2026-12-02').length, 0, 'window respected');
+
+  // Through the Worker: a fake Google answering with dates around today
+  const today = nairobiToday(), day = n => addDays(today, n).replace(/-/g, '');
+  let googleBody, googleStatus = 200, fetches = 0;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).startsWith('https://calendar.google.com/')) { fetches++; return new Response(googleBody, {status: googleStatus, headers: {'content-type': 'text/calendar'}}); }
+    return realFetch(url, init);
+  };
+  const gCal = events => ['BEGIN:VCALENDAR', 'X-WR-TIMEZONE:Africa/Nairobi', ...events.flatMap(([uid, title, start, extra = []]) =>
+    ['BEGIN:VEVENT', `UID:${uid}`, `SUMMARY:${title}`, `DTSTART;TZID=Africa/Nairobi:${start}`, ...extra, 'END:VEVENT']), 'END:VCALENDAR'].join('\r\n');
+  db.exec(await readFile('migrations/0016_calendar_google.sql','utf8'));
+  db.exec(await readFile('migrations/0016_calendar_google.sql','utf8'));
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM cal_categories WHERE name = 'Google Calendar'").get().n, 1, '0016 is safe to run twice');
+  const gCat = Number(db.prepare("SELECT value FROM cal_settings WHERE key = 'google_category'").get().value);
+  assert.equal(db.prepare('SELECT name FROM cal_categories WHERE id = ?').get(gCat).name, 'Google Calendar');
+
+  const A = 'https://admin.zahabu.co.ke';
+  const off = {DB:localD1(db), LOCAL_DEV:true, SITE_ORIGIN:'https://zahabu.co.ke'};
+  const on = {...off, GOOGLE_CALENDAR_ICS:'webcal://calendar.google.com/calendar/ical/x%40group.calendar.google.com/private-abc/basic.ics'};
+  const cal = (path, method = 'GET', body, env = on, headers = {}) => photosWorker.fetch(new Request(A + path, {method,
+    headers:{...(method === 'GET' ? {} : {origin:A}), ...(body ? {'content-type':'application/json'} : {}), ...headers}, ...(body ? {body:JSON.stringify(body)} : {})}), env);
+  const from = addDays(today, -7), to = addDays(today, 30);
+  const get = async (env = on) => (await cal(`/admin/api/calendar?from=${from}&to=${to}`, 'GET', null, env)).json();
+
+  let d = await get(off);
+  assert.equal(d.google.connected, false, 'not connected without the secret');
+  assert.equal((await cal('/admin/api/calendar/google/sync', 'POST', null, off)).status, 400);
+  assert.equal((await cal('/admin/api/calendar/google/sync', 'POST', null, on, {origin:'https://evil.example'})).status, 403, 'other sites can’t start a sync');
+
+  googleBody = gCal([['a@google.com', 'Album launch', `${day(3)}T190000`, [`DTEND;TZID=Africa/Nairobi:${day(3)}T230000`, 'LOCATION:Main stage', 'DESCRIPTION:Sound check 4pm']],
+    ['b@google.com', 'Weekly rehearsal', `${day(-14)}T100000`, ['RRULE:FREQ=WEEKLY', `DTEND;TZID=Africa/Nairobi:${day(-14)}T120000`]],
+    ['c@google.com', 'Way back', '20200101T100000']]);
+  let r = await (await cal('/admin/api/calendar/google/sync', 'POST')).json();
+  assert.ok(r.ok && r.google.connected && !r.google.error && r.google.syncedAt, 'synced');
+  assert.equal(fetches, 1, 'webcal:// read as https://');
+  d = await get();
+  const g = d.items.filter(i => i.google);
+  assert.ok(g.some(i => i.title === 'Album launch' && i.date === addDays(today, 3) && i.startTime === '19:00' && i.endTime === '23:00' && i.place === 'Main stage' && i.notes === 'Sound check 4pm'), 'Google event with details');
+  assert.ok(g.filter(i => i.title === 'Weekly rehearsal').length >= 5, 'repeating Google event');
+  assert.ok(!g.some(i => i.title === 'Way back'), 'old dates not kept');
+  assert.ok(g.every(i => i.categoryId === gCat && i.eventId.startsWith('g-') && i.crew.length === 0), 'in the Google category, read-only');
+  assert.ok(d.items.some(i => !i.google), 'staff events still there');
+
+  // Read-only: no editing, no filing own events under Google, category can't be deleted
+  assert.equal((await cal(`/admin/api/calendar/events/${g[0].eventId}`, 'PUT', {title:'x', categoryId:1, startDate:today})).status, 404);
+  assert.equal((await cal('/admin/api/calendar/events', 'POST', {title:'Mine', categoryId:gCat, startDate:today})).status, 400, 'Google category is for Google dates');
+  assert.equal((await cal(`/admin/api/calendar/categories/${gCat}`, 'DELETE')).status, 409, 'Google category kept');
+  assert.equal((await cal(`/admin/api/calendar/categories/${gCat}`, 'PUT', {name:'Old Google calendar', color:'#336699'})).status, 200, 'but it can be renamed');
+
+  // Unchanged file: checked, not read again
+  const before = db.prepare("SELECT value FROM cal_settings WHERE key = 'google_data'").get().value;
+  r = await (await cal('/admin/api/calendar/google/sync', 'POST')).json();
+  assert.equal(db.prepare("SELECT value FROM cal_settings WHERE key = 'google_data'").get().value, before);
+  assert.ok(r.google.checkedAt >= r.google.syncedAt);
+
+  // Changes in Google show up; deleted events go
+  googleBody = gCal([['a@google.com', 'Album launch (moved)', `${day(4)}T200000`], ['d@google.com', 'Private hire', `${day(5)}T180000`]]);
+  await cal('/admin/api/calendar/google/sync', 'POST');
+  const g2 = (await get()).items.filter(i => i.google).map(i => `${i.date} ${i.title}`);
+  assert.deepEqual(g2, [`${addDays(today, 4)} Album launch (moved)`, `${addDays(today, 5)} Private hire`], 'follows Google: moved, added, removed');
+
+  // Google errors: kept as they were, error shown
+  googleStatus = 404;
+  r = await (await cal('/admin/api/calendar/google/sync', 'POST')).json();
+  assert.match(r.google.error, /isn’t valid \(404\)/);
+  assert.equal((await get()).items.filter(i => i.google).length, 2, 'last good copy kept');
+  googleStatus = 200; googleBody = '<html>Sign in</html>';
+  r = await (await cal('/admin/api/calendar/google/sync', 'POST')).json();
+  assert.match(r.google.error, /didn’t return a calendar/);
+  googleBody = gCal([['a@google.com', 'RNB LIVE special', `${day(4)}T200000`]]);
+  r = await (await cal('/admin/api/calendar/google/sync', 'POST')).json();
+  assert.equal(r.google.error, '', 'error cleared once it works again');
+
+  // Tracker crew join Google events by name; phone feed carries them
+  db.prepare("INSERT INTO work_dates (id, date, event_name, lead, supports, work_type, status) VALUES ('g-crew', ?, 'RnB Live', 'Nicole', '[]', 'Event', 'Planned')").run(addDays(today, 4));
+  d = await get();
+  assert.deepEqual(d.items.find(i => i.google && i.title === 'RNB LIVE special').tracker, [{name:'Nicole', role:'Lead tech'}], 'Tracker crew on a Google event');
+  db.prepare('DELETE FROM work_dates WHERE date = ?').run(addDays(today, 4));
+  const token = db.prepare("SELECT value FROM cal_settings WHERE key = 'feed_token'").get()?.value || (await (await cal('/admin/api/calendar/feed')).json()).url.match(/([0-9a-f]{64})/)[1];
+  const ics = await (await photosWorker.fetch(new Request(`https://zahabu.co.ke/api/calendar/${token}.ics`), on)).text();
+  assert.ok(ics.includes('SUMMARY:RNB LIVE special') && ics.includes('CATEGORIES:Old Google calendar'), 'Google dates in the phone feed');
+
+  // Every 15 minutes from the cron; the nightly cron doesn't touch it
+  googleBody = gCal([['e@google.com', 'From the cron', `${day(6)}T200000`]]);
+  const waits = [], ctx = {waitUntil: p => waits.push(p)};
+  await photosWorker.scheduled({cron: '15 21 * * *'}, {...on, CF_ANALYTICS_TOKEN: undefined}, ctx); await Promise.allSettled(waits);
+  assert.ok(!(await get()).items.some(i => i.title === 'From the cron'));
+  waits.length = 0;
+  await photosWorker.scheduled({cron: GOOGLE_CRON}, on, ctx); await Promise.all(waits);
+  assert.ok((await get()).items.some(i => i.google && i.title === 'From the cron'), 'cron syncs');
+  assert.ok((await readFile('wrangler.photos.toml', 'utf8')).includes(`"${GOOGLE_CRON}"`), 'cron in wrangler.photos.toml');
+
+  // Page
+  const page = await (await photosWorker.fetch(new Request(A + '/calendar'), on)).text();
+  assert.match(page, /id="gBtn"/); assert.match(page, /GOOGLE_CALENDAR_ICS/);
+  globalThis.fetch = realFetch;
+  console.log('Verified Google Calendar: reader (zones, repeats, changes, cancellations, all-day), sync, unchanged check, follows changes, errors keep the last copy, read-only, category kept, Tracker join, phone feed, cron.');
+}

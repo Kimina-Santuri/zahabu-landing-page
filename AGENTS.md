@@ -466,3 +466,38 @@ month/week/list views, phone calendar feed; staff only.
   Tracker record in the range, with notes and approvedBy). Verified: tests pass (new: full record); preview screenshots
   desktop + 390 px phone with sample notes. Live (user OK): photos Worker `7ab46b22`; /calendar still behind sign-in.
 - 2026-12-22: user checked the calendar with the day pop-up live: "its perfect".
+
+## 2026-12-22 (later): Google Calendar → staff calendar (one way)
+
+- User: "the google calendar updating the zahabu one". The photos Worker reads the old Google calendar's **Secret
+  address in iCal format** (Worker secret `GOOGLE_CALENDAR_ICS`, set by the user in the dashboard; several addresses
+  separated by spaces; `webcal://` accepted). No Google Cloud project or sign-in. Nothing is ever written to Google.
+- `google-ics.mjs` (new, no dependencies): reads .ics (folded lines, TZID/UTC/floating times, zones with summer time,
+  all-day and multi-day, DURATION, RRULE DAILY/WEEKLY/MONTHLY/YEARLY with INTERVAL/COUNT/UNTIL/BYDAY incl. 1FR/-1SU/
+  BYMONTHDAY/BYMONTH/BYSETPOS, EXDATE, RDATE, RECURRENCE-ID changes, cancelled events, HTML in descriptions).
+  Speed matters: the account is on the **free Workers plan (10 ms CPU)**. Fixed-offset zones are cached, unwanted lines
+  skipped, repeats jump to the window. Measured in Node: Google's Kenya holidays file (79 KB, 219 events) 11 ms cold;
+  600 events ≈ 10 ms warm; 3,000 events (1.5 MB) ≈ 35 ms (would likely be cut off on the free plan).
+- `calendar.mjs`: `googleSync(env)` fetches, fingerprints (SHA-256 of today + file): unchanged → only `google_checked_at`;
+  changed → keeps dates from 90 days back to 400 ahead (max 4,000) as one JSON value in `cal_settings.google_data`
+  (D1 values stop at 2 MB; notes dropped if needed). Errors (404/403 = reset address, not a calendar, unreachable) go to
+  `google_error` and the last good copy stays. Google dates join `eventsIn` read-only (`google: true`, eventId `g-…`,
+  category from `google_category`), so they're in every view, the day pop-up, the Tracker join and the phone feed.
+  Staff can't file events under the Google category; it can be renamed/recoloured/hidden but not deleted.
+  `POST /admin/api/calendar/google/sync` (same origin) = Sync now; `GET /admin/api/calendar` returns `google` status.
+- `photos-worker.mjs`: cron `*/15 * * * *` (`GOOGLE_CRON`) runs the sync; the nightly cron still does Cloudflare's numbers.
+  `wrangler.photos.toml`: second cron. Free plan allows 5 crons per account.
+- Page: "Google Calendar" button → status (dates, last change, last check), Sync now, set-up steps; a red line under the
+  chips if Google fails or hasn't been checked for 2 h. Clicking a Google date opens the day pop-up ("From Google
+  Calendar", no Edit).
+- `migrations/0016_calendar_google.sql`: adds the "Google Calendar" category (#1a73e8) and `google_category`; safe to
+  run twice. `build.mjs` copies `google-ics.mjs`; `preview.mjs` runs 0016 and passes `GOOGLE_CALENDAR_ICS` through.
+- Verified: `node verify.mjs` passes (new Google block: reader cases, sync, unchanged check, moved/added/removed,
+  errors keep the last copy, read-only, category kept, Tracker join, feed, cron). Preview with Google's public Kenya
+  holidays calendar as the source: 28 dates synced, screenshots of month view, dialog and day pop-up.
+- Not done: migration not applied remotely, Worker not deployed, not committed; secret not set; the real old Zahabu
+  Google calendar not yet read (size unknown: if it's thousands of events it may hit the free CPU limit).
+- If the old Google calendar holds the same weekly nights, they'll show twice (staff can hide the Google chip).
+- **Live 2026-12-22 (user: "yes deploy it and push"):** 0016 applied remotely (Google Calendar category added), photos
+  Worker `46f0751b` with crons `15 21 * * *` and `*/15 * * * *`. Waiting for the user to add the secret
+  `GOOGLE_CALENDAR_ICS` in the dashboard and press Sync now; until then the dialog says "Not connected yet".

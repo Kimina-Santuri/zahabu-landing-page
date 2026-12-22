@@ -2,12 +2,18 @@
 // categories with colours, repeating events with "this date only" changes, the Tracker's crew work dates shown
 // alongside (read-only here), and a private .ics feed for phone calendars at zahabu.co.ke/api/calendar/<key>.ics.
 // Dates are Nairobi dates and times (UTC+3 all year, no daylight saving).
+// Google Calendar (migration 0016): one way, Google → here. Every 15 minutes (and on "Sync now") the Worker reads the
+// calendar's private iCal address (secret GOOGLE_CALENDAR_ICS) and keeps its dates; they show read-only in the
+// "Google Calendar" category, in every view, the day pop-up, the Tracker join and the phone feed.
+
+import {parseIcs, expandIcs} from './google-ics.mjs';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const COLOR = /^#[0-9a-f]{6}$/i;
 const REPEATS = ['none', 'weekly', 'fortnightly', 'monthly'];
 const MAX_RANGE_DAYS = 400;
+const GOOGLE_BACK = 90, GOOGLE_AHEAD = 400, GOOGLE_MAX = 4000;
 
 export const realDate = s => typeof s === 'string' && DATE.test(s) && new Date(s + 'T12:00:00Z').toISOString().slice(0, 10) === s;
 export const addDays = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
@@ -66,8 +72,32 @@ export function expand(events, changes, from, to) {
       });
     }
   }
-  items.sort((a, b) => a.date.localeCompare(b.date) || (a.allDay === b.allDay ? (a.startTime || '').localeCompare(b.startTime || '') : a.allDay ? -1 : 1) || a.title.localeCompare(b.title));
-  return items;
+  return sortItems(items);
+}
+const sortItems = items => items.sort((a, b) => a.date.localeCompare(b.date) || (a.allDay === b.allDay ? (a.startTime || '').localeCompare(b.startTime || '') : a.allDay ? -1 : 1) || a.title.localeCompare(b.title));
+
+// ---------- Google Calendar ----------
+const fnv = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
+export const googleUrls = env => String(env.GOOGLE_CALENDAR_ICS || '').split(/\s+/).map(u => u.replace(/^webcals?:\/\//i, 'https://')).filter(u => /^https:\/\/[^\s]+$/i.test(u));
+// Occurrences (from expandIcs) → the stored form: events once each, dates as short rows.
+export function packGoogle(occ) {
+  const ev = [], idx = new Map(), o = [];
+  for (const x of occ) {
+    const id = fnv(x.uid), k = `${id}|${x.title}|${x.place}|${x.notes}`;
+    if (!idx.has(k)) { idx.set(k, ev.length); ev.push([id, x.title, x.place, x.notes]); }
+    o.push([idx.get(k), x.date, x.endDate || '', x.allDay ? 1 : 0, x.startTime || '', x.endTime || '']);
+  }
+  return {e: ev, o};
+}
+export function googleItems(data, categoryId, from, to) {
+  const out = [];
+  for (const [i, date, endDate, allDay, startTime, endTime] of data?.o || []) {
+    if (date > to || (endDate || date) < from) continue;
+    const [id, title, place, notes] = data.e[i];
+    out.push({key: `g-${id}|${date}|${startTime}`, eventId: `g-${id}`, date, endDate: endDate || null, title, categoryId, allDay: Boolean(allDay),
+      startTime: allDay ? null : startTime, endTime: allDay ? null : (endTime || null), place, notes, crew: [], repeat: 'none', changed: false, google: true});
+  }
+  return out;
 }
 
 // ---------- Checking what staff send ----------
@@ -184,7 +214,7 @@ export function buildIcs(items, crewDays, categories, stamp = new Date()) {
   const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Zahabu//Staff calendar//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
     'X-WR-CALNAME:Zahabu staff', 'X-WR-TIMEZONE:Africa/Nairobi', 'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H'];
   for (const it of items) {
-    L.push('BEGIN:VEVENT', `UID:${it.eventId}-${compact(it.date)}@zahabu.co.ke`, `DTSTAMP:${now}`);
+    L.push('BEGIN:VEVENT', `UID:${it.eventId}-${compact(it.date)}${it.google && it.startTime ? '-' + it.startTime.replace(':', '') : ''}@zahabu.co.ke`, `DTSTAMP:${now}`);
     if (it.allDay) {
       L.push(`DTSTART;VALUE=DATE:${compact(it.date)}`, `DTEND;VALUE=DATE:${compact(addDays(it.endDate || it.date, 1))}`);
     } else {
@@ -221,7 +251,64 @@ export function createCalendar({json}) {
     // Candidates: anything starting by `to` that hasn't stopped repeating before `from` (one-offs filtered by expand).
     const events = (await env.DB.prepare(`SELECT * FROM cal_events WHERE start_date <= ? AND (repeat <> 'none' AND (repeat_until IS NULL OR repeat_until >= ?) OR repeat = 'none' AND COALESCE(end_date, start_date) >= ?)`).bind(to, from, from).all()).results;
     const changes = (await env.DB.prepare('SELECT * FROM cal_changes WHERE date BETWEEN ? AND ?').bind(from, to).all()).results;
-    return expand(events, changes, from, to);
+    const items = expand(events, changes, from, to);
+    const g = await settings(env, ['google_data', 'google_category']);
+    if (!g.google_data || !g.google_category) return items;
+    let data; try { data = JSON.parse(g.google_data); } catch { return items; }
+    return sortItems(items.concat(googleItems(data, Number(g.google_category), from, to)));
+  }
+  async function settings(env, keys) {
+    const rows = (await env.DB.prepare(`SELECT key, value FROM cal_settings WHERE key IN (${keys.map(() => '?').join(',')})`).bind(...keys).all()).results;
+    return Object.fromEntries(rows.map(r => [r.key, r.value]));
+  }
+  async function ownCategoryIds(env) {  // categories staff can file events under (not Google's)
+    const g = (await settings(env, ['google_category'])).google_category;
+    return (await categories(env)).map(x => x.id).filter(id => String(id) !== g);
+  }
+  const putSetting = (env, key, value) => env.DB.prepare('INSERT INTO cal_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(key, String(value));
+  async function googleStatus(env) {
+    const s = await settings(env, ['google_synced_at', 'google_error', 'google_count', 'google_category', 'google_checked_at']);
+    return {connected: googleUrls(env).length > 0, syncedAt: s.google_synced_at || null, checkedAt: s.google_checked_at || null,
+      error: s.google_error || '', count: Number(s.google_count || 0), categoryId: s.google_category ? Number(s.google_category) : null};
+  }
+  // Reads the Google calendar(s). Unchanged since last time (same file, same day): nothing else to do. Never throws.
+  async function googleSync(env) {
+    const urls = googleUrls(env);
+    if (!urls.length) return googleStatus(env);
+    const t = now();
+    try {
+      const bodies = [];
+      for (const u of urls) {
+        let r;
+        try { r = await fetch(u, {headers: {accept: 'text/calendar'}, redirect: 'follow', signal: AbortSignal.timeout(20000)}); }
+        catch { throw new Error('Couldn’t reach Google Calendar.'); }
+        if (!r.ok) throw new Error(r.status === 404 || r.status === 403 || r.status === 401 ? `Google said the address isn’t valid (${r.status}). It may have been reset: copy the new secret address.` : `Google Calendar answered ${r.status}.`);
+        const text = await r.text();
+        if (!text.slice(0, 4000).includes('BEGIN:VCALENDAR')) throw new Error('That address didn’t return a calendar. Use the “Secret address in iCal format”.');
+        bodies.push(text);
+      }
+      const today = nairobiToday();
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(today + '\n' + bodies.join('\n'))));
+      const hash = [...digest].map(b => b.toString(16).padStart(2, '0')).join('');
+      const old = await settings(env, ['google_hash']);
+      if (old.google_hash === hash) {
+        await env.DB.batch([putSetting(env, 'google_checked_at', t), putSetting(env, 'google_error', '')]);
+        return googleStatus(env);
+      }
+      const from = addDays(today, -GOOGLE_BACK), to = addDays(today, GOOGLE_AHEAD);
+      let occ = [];
+      for (const b of bodies) occ = occ.concat(expandIcs(parseIcs(b), from, to, GOOGLE_MAX));
+      occ = occ.slice(0, GOOGLE_MAX);
+      let packed = JSON.stringify(packGoogle(occ));
+      if (packed.length > 1800000) packed = JSON.stringify(packGoogle(occ.map(x => ({...x, notes: ''}))));  // D1 values stop at 2 MB
+      if (packed.length > 1800000) throw new Error('The Google calendar is too big to copy.');
+      await env.DB.batch([putSetting(env, 'google_data', packed), putSetting(env, 'google_hash', hash), putSetting(env, 'google_count', occ.length),
+        putSetting(env, 'google_synced_at', t), putSetting(env, 'google_checked_at', t), putSetting(env, 'google_error', '')]);
+    } catch (e) {
+      console.error('Google Calendar sync', e?.message || e);
+      try { await env.DB.batch([putSetting(env, 'google_error', String(e?.message || 'Sync failed.').slice(0, 300)), putSetting(env, 'google_checked_at', t)]); } catch {}
+    }
+    return googleStatus(env);
   }
   async function crewIn(env, from, to) {
     try {
@@ -275,7 +362,13 @@ export function createCalendar({json}) {
     if (p === '/admin/api/calendar' && request.method === 'GET') {
       const from = url.searchParams.get('from'), to = url.searchParams.get('to');
       if (!realDate(from) || !realDate(to) || to < from || daysBetween(from, to) > MAX_RANGE_DAYS) return json({error: 'Choose a period of up to a year.'}, 400);
-      return json({email, today: nairobiToday(), categories: await categories(env), ...await combined(env, from, to)});  // items, crew (unjoined), tracker (all)
+      return json({email, today: nairobiToday(), categories: await categories(env), google: await googleStatus(env), ...await combined(env, from, to)});  // items, crew (unjoined), tracker (all)
+    }
+
+    // ---- Google Calendar ----
+    if (p === '/admin/api/calendar/google/sync' && request.method === 'POST') {
+      if (!googleUrls(env).length) return json({error: 'Google Calendar isn’t connected yet.', google: await googleStatus(env)}, 400);
+      return json({ok: true, google: await googleSync(env)});
     }
 
     // ---- categories ----
@@ -304,6 +397,7 @@ export function createCalendar({json}) {
         return json({ok: true, categories: await categories(env)});
       }
       if (request.method === 'DELETE') {
+        if (String(id) === (await settings(env, ['google_category'])).google_category) return json({error: 'Google Calendar dates use this category. You can rename it, recolour it or hide it, but not delete it.'}, 409);
         const used = (await env.DB.prepare('SELECT COUNT(*) AS n FROM cal_events WHERE category_id = ?').bind(id).first()).n;
         if (used) return json({error: `${used} event${used === 1 ? ' uses' : 's use'} this category. Move ${used === 1 ? 'it' : 'them'} to another category first.`}, 409);
         await env.DB.prepare('DELETE FROM cal_categories WHERE id = ?').bind(id).run();
@@ -314,7 +408,7 @@ export function createCalendar({json}) {
 
     // ---- events ----
     if (p === '/admin/api/calendar/events' && request.method === 'POST') {
-      const c = cleanEvent(await readJson(request), (await categories(env)).map(x => x.id));
+      const c = cleanEvent(await readJson(request), await ownCategoryIds(env));
       if (c.error) return json({error: c.error}, 400);
       const v = c.value, id = crypto.randomUUID(), t = now();
       await env.DB.prepare(`INSERT INTO cal_events (id, title, category_id, start_date, end_date, all_day, start_time, end_time, place, notes, crew, repeat, repeat_until, created_at, created_by, updated_at, updated_by)
@@ -334,7 +428,7 @@ export function createCalendar({json}) {
           skipped: changes.filter(c => c.skipped).map(c => c.date), changed: changes.filter(c => !c.skipped).map(c => c.date)}});
       }
       if (request.method === 'PUT') {
-        const c = cleanEvent(await readJson(request), (await categories(env)).map(x => x.id));
+        const c = cleanEvent(await readJson(request), await ownCategoryIds(env));
         if (c.error) return json({error: c.error}, 400);
         const v = c.value;
         await env.DB.prepare(`UPDATE cal_events SET title = ?, category_id = ?, start_date = ?, end_date = ?, all_day = ?, start_time = ?, end_time = ?, place = ?, notes = ?, crew = ?, repeat = ?, repeat_until = ?, updated_at = ?, updated_by = ? WHERE id = ?`)
@@ -378,5 +472,5 @@ export function createCalendar({json}) {
     return json({error: 'Not found.'}, 404);
   }
 
-  return {publicRoute, adminRoute};
+  return {publicRoute, adminRoute, googleSync};
 }

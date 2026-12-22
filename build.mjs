@@ -21,6 +21,7 @@ await writeFile('dist/photos/index.js',`const PHOTO_ASSETS = ${JSON.stringify(ph
 // photos-worker.mjs imports ./stories.mjs, so it sits next to the built file.
 await cp('stories.mjs','dist/photos/stories.mjs');
 await cp('calendar.mjs','dist/photos/calendar.mjs');
+await cp('google-ics.mjs','dist/photos/google-ics.mjs');
 const inventoryAssetSources = {'/index.html':'inventory.html','/inventory.js':'inventory.js','/logo.png':'images/logo-wordmark.png','/Futura-Regular.ttf':'fonts/Futura-Regular.ttf','/favicon.ico':'images/favicon.ico','/garden-background.jpg':'assets/garden-background.jpg'};
 const inventoryAssets = {};
 for (const [route, path] of Object.entries(inventoryAssetSources)) inventoryAssets[route] = {data:(await readFile(path)).toString('base64'),type:types[path.split('.').pop()]};

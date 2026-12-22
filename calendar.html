@@ -163,9 +163,11 @@
         <button class="btn primary" type="button" id="add">+ New event</button>
         <button class="btn" type="button" id="catsBtn">Categories</button>
         <button class="btn" type="button" id="feedBtn">Phone calendar</button>
+        <button class="btn" type="button" id="gBtn">Google Calendar</button>
       </div>
     </div>
     <div class="chips" id="chips"></div>
+    <p class="message error" id="gWarn" hidden></p>
     <div class="panel" id="out"><p class="message">Loading…</p></div>
   </main>
 
@@ -237,6 +239,22 @@
     <p class="fine">If the link reaches someone it shouldn’t, make a new one: the old link stops working, and everyone has to add the new one.</p>
     <p class="err" id="feedErr" role="alert"></p>
     <div class="acts"><button class="btn danger" type="button" id="feedRenew">Make a new link</button><div class="push"><button class="btn primary">Done</button></div></div>
+  </form></dialog>
+
+  <dialog id="gDialog"><form method="dialog">
+    <h2>Google Calendar</h2>
+    <p id="gState"></p>
+    <div id="gHow">
+      <p>Events in the old Google calendar show up here on their own, in the “Google Calendar” category, and stay up to date: the calendar reads Google every 15 minutes. It only reads; nothing here changes Google. To change a Google event, change it in Google Calendar.</p>
+      <p><b>To connect it</b> (once, by whoever looks after the Cloudflare account):</p>
+      <ol class="how">
+        <li>In Google Calendar on a computer: Settings → under “Settings for my calendars” pick the calendar → Integrate calendar → copy the <b>Secret address in iCal format</b>.</li>
+        <li>In Cloudflare: Workers &amp; Pages → zahabu-photos → Settings → Variables and Secrets → Add → type <b>Secret</b>, name <b>GOOGLE_CALENDAR_ICS</b>, paste the address, Deploy. For more than one Google calendar, put the addresses one after another with a space between.</li>
+      </ol>
+      <p class="fine">The secret address lets anyone who has it read that calendar, so keep it out of chats and emails. If it leaks, reset it in Google (same page) and paste the new one in Cloudflare.</p>
+    </div>
+    <p class="err" id="gErr" role="alert"></p>
+    <div class="acts"><button class="btn" type="button" id="gSync">Sync now</button><div class="push"><button class="btn primary">Done</button></div></div>
   </form></dialog>
 
   <script src="/admin/calendar.js"></script>

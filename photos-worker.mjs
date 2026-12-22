@@ -788,6 +788,7 @@ function toAdmin(env, url, request) {
 const stories = createStories({json, escapeHtml, verifyTurnstile, hashIp, sanitizeJpeg, allowedOrigins});
 export const storiesForTests = stories;
 const calendar = createCalendar({json});
+export const GOOGLE_CRON = '*/15 * * * *';  // keep in step with wrangler.photos.toml
 
 export default {
   async fetch(request, env) {
@@ -845,6 +846,7 @@ export default {
   },
   // Nightly (00:15 Nairobi): copy Cloudflare's numbers for zahabu.co.ke into D1.
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(cloudflareNightly(env).catch(error => console.error('Cloudflare nightly copy', error)));
+    if (event.cron === GOOGLE_CRON) ctx.waitUntil(calendar.googleSync(env));  // Google Calendar → staff calendar
+    else ctx.waitUntil(cloudflareNightly(env).catch(error => console.error('Cloudflare nightly copy', error)));
   }
 };

@@ -49,8 +49,9 @@ binding = "INVENTORY"
 service = "zahabu-inventory"
 
 # Nightly copy of Cloudflare's numbers into D1 (cf_daily); 21:15 UTC = 00:15 Nairobi.
+# Every 15 minutes: read the Google calendar into the staff calendar (secret GOOGLE_CALENDAR_ICS; see calendar.mjs).
 [triggers]
-crons = ["15 21 * * *"]
+crons = ["15 21 * * *", "*/15 * * * *"]
 
 [vars]
 # Cloudflare's numbers on the Overview: zone zahabu.co.ke. The token is the secret CF_ANALYTICS_TOKEN
@@ -75,5 +76,6 @@ BREVO_LIST_ID = "3"                         # the "Zahabu Stories" list in Brevo
 
 # Secrets (set with `npx wrangler secret put <NAME> -c wrangler.photos.toml`, never committed):
 #   TURNSTILE_SECRET - secret key of the Turnstile widget for zahabu.co.ke
+#   GOOGLE_CALENDAR_ICS - Google Calendar's "Secret address in iCal format" (space-separated for several); set in the dashboard
 #   IP_SALT          - any long random string; salts the hashed IPs used for rate limiting
 #   BREVO_API_KEY    - Brevo → SMTP & API → API keys (set it in the dashboard, not with `!` inside Claude Code)
