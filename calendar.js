@@ -93,9 +93,16 @@
     const days = byDay();
     if (state.view === 'month') drawMonth(days); else if (state.view === 'week') drawWeek(days); else drawList(days);
   }
-  const pill = x => x.kind === 'crew'
-    ? `<button type="button" class="pill crew" data-crew="${x.w.date}" style="--c:${crewColor(x.w)}">${esc(x.w.eventName || 'Crew booked')}</button>`
-    : `<button type="button" class="pill" data-ev="${esc(x.it.key)}" style="--c:${color(x.it.categoryId)}">${x.it.allDay ? '' : `<b>${esc(x.it.startTime)}</b>`}${esc(x.it.title)}</button>`;
+  // Month and the week's all-day row: all-day dates as filled bars; timed ones as dot + time + name (like Google).
+  const people = it => it.crew.length + (it.tracker?.length || 0);
+  const pill = x => {
+    if (x.kind === 'crew') return `<button type="button" class="pill fill" data-crew="${x.w.date}" style="--c:${crewColor(x.w)}" title="${esc(`${x.w.eventName || 'Crew booked'} · from the Tracker`)}">${esc(x.w.eventName || 'Crew booked')}${x.w.people.length ? `<small>${x.w.people.length} crew</small>` : ''}</button>`;
+    const it = x.it, n = people(it);
+    const tip = `${it.title} · ${timeText(it)}${it.place ? ' · ' + it.place : ''}${n ? ` · ${n} working` : ''}`;
+    return it.allDay
+      ? `<button type="button" class="pill fill" data-ev="${esc(it.key)}" style="--c:${color(it.categoryId)}" title="${esc(tip)}">${esc(it.title)}${n ? `<small>${n} crew</small>` : ''}</button>`
+      : `<button type="button" class="pill timed" data-ev="${esc(it.key)}" style="--c:${color(it.categoryId)}" title="${esc(tip)}"><i></i><b>${esc(it.startTime)}</b><span>${esc(it.title)}</span>${n ? `<small>${n} crew</small>` : ''}</button>`;
+  };
   function itemRow(x, day) {
     if (x.kind === 'crew') {
       const w = x.w;
@@ -109,16 +116,20 @@
     return `<h2 class="${d === state.today ? 'today' : ''}"><button type="button" class="dayopen" data-open="${d}">${esc(fmt(d, {weekday: 'long', day: 'numeric', month: 'long'}))}</button>${d === state.today ? ' · today' : ''}${withAdd ? `<button class="btn" type="button" data-new="${d}">+ Add</button>` : ''}</h2>`
       + (list?.length ? list.map(x => itemRow(x, d)).join('') : '<p class="none">Nothing yet.</p>');
   }
+  const monthOrder = list => list.slice().sort((a, b) => {
+    const k = x => x.kind === 'crew' ? [1, ''] : x.it.allDay ? [0, ''] : [2, x.it.startTime || ''];
+    const [ka, ta] = k(a), [kb, tb] = k(b); return ka - kb || ta.localeCompare(tb);
+  });
   function drawMonth(days) {
     const [from, to] = range();
     const month = state.anchor.slice(0, 7);
     if (state.selected < from || state.selected > to) state.selected = state.today >= from && state.today <= to ? state.today : state.anchor.slice(0, 8) + '01';
     let html = '<div class="month">' + ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => `<div class="dow">${d}</div>`).join('');
     for (let d = from; d <= to; d = addDays(d, 1)) {
-      const list = days.get(d) || [];
+      const list = monthOrder(days.get(d) || []);
       const cls = ['day', d.slice(0, 7) !== month ? 'out' : '', d === state.today ? 'today' : '', d === state.selected ? 'sel' : ''].join(' ');
       html += `<div class="${cls}" role="button" tabindex="0" data-day="${d}" aria-label="${esc(fmt(d, {weekday: 'long', day: 'numeric', month: 'long'}))}, ${list.length} item${list.length === 1 ? '' : 's'}"><span class="n">${+d.slice(8)}</span>`
-        + list.slice(0, 4).map(pill).join('') + (list.length > 4 ? `<span class="more">+${list.length - 4} more</span>` : '')
+        + list.slice(0, 5).map(pill).join('') + (list.length > 5 ? `<button type="button" class="more" data-open="${d}">+${list.length - 5} more</button>` : '')
         + `<span class="dots">${list.slice(0, 6).map(x => `<i class="dot" style="--c:${x.kind === 'crew' ? crewColor(x.w) : color(x.it.categoryId)}"></i>`).join('')}</span></div>`;
     }
     html += '</div><div class="agenda" id="dayList">' + dayBlock(state.selected, days.get(state.selected)) + '</div>';

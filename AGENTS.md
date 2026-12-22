@@ -516,3 +516,17 @@ month/week/list views, phone calendar feed; staff only.
 - Verified: build and `node verify.mjs` pass; preview screenshots desktop 1400 and phone 390 with demo timed events
   (deleted afterwards), heading click opens the day pop-up. Not deployed or committed.
 - **Live 2026-12-22 (user: "yes deploy it and push"):** photos Worker `4a8c0a13`; /calendar still behind sign-in (302).
+
+## 2026-12-22 (later): weekly nights timed; bigger, more detailed month view (local)
+
+- User: give the weekly nights times so they show in the week grid. Taken from the old Google calendar and written to
+  the live D1 (`cal_events`, updated_by "Claude (for Kimina)"): Textures / Interlude 16:00–22:00, Jirani 15:00–22:00,
+  RnB Live 16:00–00:00, Zahabu Sundowner 16:00–00:00. Sunday market stays all-day (no time in Google). Staff's
+  skipped dates (23 Dec – 10 Jan) left as they were.
+- Month view: page up to 1480 px wide, cells 158 px tall; Google-style entries: all-day/Tracker dates as filled bars,
+  timed ones as dot + time + name, "N crew" on each, sorted all-day → Tracker → by time, up to 5 then a "+N more"
+  button that opens the day; hover shows days are clickable (click = day pop-up, unchanged). Hover title gives time,
+  place, number working.
+- Verified: build + `node verify.mjs` pass; preview screenshots of month and week at 1500 px (preview seeds given the
+  same times). Not deployed or committed.
+- **Live 2026-12-22 (user: "yes deploy it and push"):** photos Worker `f80a3596`; /calendar behind sign-in (302).
