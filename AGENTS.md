@@ -446,3 +446,7 @@ month/week/list views, phone calendar feed; staff only.
   tracker-view first: only tracker.html differed). Checked from outside: /calendar and its API ask for Zoho sign-in
   (302), a wrong feed key gives 404, Tracker still has its 71 crew records and the Calendar link. Not yet seen signed in
   or on a phone by the user.
+- **2026-12-22 (later), user: remove everything from Jan 2027 until the team meeting:** the five weekly series now
+  end on 2026-12-31 (`repeat_until`, live D1, 5 rows). Nothing else was scheduled in 2027 (no one-offs, no Tracker
+  crew dates). Staff had already skipped some early-January dates; those `cal_changes` rows were left as they are.
+  To bring a night back: open it → Every date → clear or change "Until".
