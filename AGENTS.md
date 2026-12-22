@@ -413,3 +413,36 @@ Opening any HTML file directly (`file://`) does not provide database access — 
 - From the all-projects security check: anyone could post `/stories/api/hit` over and over and inflate the Overview and report numbers. Now each connection (`cf-connecting-ip`) gets 500 counts and 50 visits per Nairobi day (`withinAllowance` in `stories.mjs`); extra counts are skipped quietly. Generous on purpose (mobile carrier address sharing). Only SHA-256(address | day | salt from `hit_salt`) is stored in `hit_allowance`; earlier days are deleted. No address or no 0014 table: counted as before.
 - Verified: `node verify.mjs` passes with a new block (50 visits, 500 counts, another connection unaffected, only 64-hex codes kept, old days cleared).
 - **Live 2026-12-12 (user OK):** `d1 migrations apply --remote` recorded 0013 (cf_daily kept, 130 days) and applied 0014; Worker `56a8841b` deployed (`-c wrangler.photos.toml`); 97304e6 pushed. Live check: one test POST made one `hit_allowance` row (64-hex code, no address) and its `site_stats` row was then deleted. Not yet seen: the limit actually biting on live traffic.
+
+## 2026-12-22: staff Calendar (admin.zahabu.co.ke/calendar)
+
+Asked for: a customizable calendar in the admin for both venue events and the staff schedule (who works each
+event); weekly nights + Tracker crew dates filled in automatically (not enquiries); own categories + colours,
+month/week/list views, phone calendar feed; staff only.
+
+- `migrations/0015_calendar.sql`: `cal_categories` (seeded: Weekly night, Special event, Private hire, Market, Staff
+  shift, Maintenance), `cal_events` (one row per event; repeat none/weekly/fortnightly/monthly + until; crew JSON
+  [{name, role}]; times are Nairobi "HH:MM", end may be after midnight), `cal_changes` ("this date only" edits or
+  skips of a repeating event), `cal_settings` (feed_token). Seeds the weekly programme from index.html (Tue Textures /
+  Interlude, Wed Jirani, Thu RnB Live, Fri Zahabu Sundowner, Sun Sunday market) as all-day weekly events from
+  2026-12-22: staff add times. Seed rows: run once (preview.mjs guards it).
+- `calendar.mjs` (`createCalendar({json})`, wired in photos-worker.mjs like stories): `/admin/api/calendar?from&to`
+  (≤ 400 days; events expanded + Tracker `work_dates` read-only), events CRUD, `/events/<id>/dates/<date>` PUT/DELETE,
+  categories (delete refused while used), `/feed` + `/feed/renew`. Writes need same origin. Public feed:
+  `zahabu.co.ke/api/calendar/<64-hex key>.ics` (key = password; renewing kills the old link; 60 days back, 1 year
+  ahead; titles, times, places, crew, no notes; crew dates as "Crew: …").
+- `calendar.html` / `calendar.js` at `/calendar` (`ADMIN_PAGES`), Calendar added to the staff menu on all six
+  tools. View and hidden categories remembered per browser; phones open in List, month shows dots.
+- Verified: `node verify.mjs` (new calendar section: repeat rules, date changes/skips, CRUD, sign-in and origin
+  checks, categories, feed format/time zone/folding/privacy/renew) all pass; local preview screenshots at 1400 px and
+  390 px (true phone emulation via CDP: headless Brave won't go below 500 px), new event saved through the form.
+- Not verified: anything live (migration not applied, Worker not deployed, not committed); subscribing on a real
+  iPhone/Google Calendar; the categories dialog and week view by hand.
+- To go live: `npx wrangler d1 migrations apply zahabu-tracker --remote`, then `npm run build && npx wrangler deploy -c
+  wrangler.photos.toml` (CLOUDFLARE_ACCOUNT_ID set). The tracker/inventory Workers serve their own copies of the
+  menu: deploy them too for the Calendar link to show there.
+- **Live 2026-12-22 (user: "go live, deploy all three and push"):** 0015 applied remotely (6 categories, 5 weekly
+  events), photos Worker `9687a127`, tracker `92709aa8`, inventory `fefa0ad1` (tracker files checked against
+  tracker-view first: only tracker.html differed). Checked from outside: /calendar and its API ask for Zoho sign-in
+  (302), a wrong feed key gives 404, Tracker still has its 71 crew records and the Calendar link. Not yet seen signed in
+  or on a phone by the user.

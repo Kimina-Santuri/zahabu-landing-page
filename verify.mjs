@@ -918,3 +918,113 @@ assert.equal((await (await staff('/admin/api/stories')).json()).stories.find(ite
 globalThis.fetch = realFetch;
 console.log('Verified stories: staff-only editor API, body checks and escaping, conflicts, publish/unpublish/slugs, public pages, feed, sitemap, photos, double opt-in subscribe, rate limit, newsletter send-once, Brevo webhook, read counter, site numbers, Overview, range filter, Cloudflare numbers and admin.zahabu.co.ke.');
 }
+
+// ---------- Staff calendar (calendar.mjs, migration 0015) ----------
+{
+  const { seriesDates, expand, buildIcs, cleanEvent } = await import('./calendar.mjs');
+  db.exec(await readFile('migrations/0015_calendar.sql','utf8'));
+  const A = 'https://admin.zahabu.co.ke';
+  const calEnv = {DB:localD1(db), LOCAL_DEV:true, SITE_ORIGIN:'https://zahabu.co.ke'};
+  const cal = (path, method = 'GET', body, env = calEnv, headers = {}) => photosWorker.fetch(new Request(A + path, {method,
+    headers:{...(method === 'GET' ? {} : {origin:A}), ...(body ? {'content-type':'application/json'} : {}), ...headers}, ...(body ? {body:JSON.stringify(body)} : {})}), env);
+  const get = async (from, to) => (await cal(`/admin/api/calendar?from=${from}&to=${to}`)).json();
+
+  // Repeat rules
+  assert.deepEqual(seriesDates({repeat:'weekly', start_date:'2026-12-22'}, '2027-01-01', '2027-01-15'), ['2027-01-05', '2027-01-12'], 'weekly lands on the same weekday');
+  assert.deepEqual(seriesDates({repeat:'fortnightly', start_date:'2026-12-22'}, '2026-12-22', '2027-01-20'), ['2026-12-22', '2027-01-05', '2027-01-19'], 'every two weeks');
+  assert.deepEqual(seriesDates({repeat:'monthly', start_date:'2026-01-31'}, '2026-01-01', '2026-05-31'), ['2026-01-31', '2026-03-31', '2026-05-31'], 'monthly skips months without that day');
+  assert.deepEqual(seriesDates({repeat:'weekly', start_date:'2026-12-22', repeat_until:'2027-01-05'}, '2026-12-01', '2027-02-01'), ['2026-12-22', '2026-12-29', '2027-01-05'], 'repeat until');
+  assert.deepEqual(seriesDates({repeat:'none', start_date:'2026-12-30', end_date:'2027-01-02'}, '2027-01-01', '2027-01-31'), ['2026-12-30'], 'a multi-day event shows when it overlaps');
+  assert.equal(expand([{id:'x', repeat:'weekly', start_date:'2026-12-22', title:'T', category_id:1, all_day:1, crew:'[]'}], [{event_id:'x', date:'2026-12-29', skipped:1}], '2026-12-22', '2027-01-05').length, 2, 'skipped dates left out');
+  assert.equal(cleanEvent({title:'x', categoryId:1, startDate:'2026-02-30'}, [1]).error, 'Choose a real date.');
+  assert.ok(cleanEvent({title:'x', categoryId:1, startDate:'2026-12-22', allDay:false}, [1]).error, 'timed events need a start time');
+  assert.ok(cleanEvent({title:'x', categoryId:1, startDate:'2026-12-22', crew:[{role:'Sound'}]}, [1]).error, 'a role needs a name');
+
+  // Seeded categories and weekly nights
+  let d = await get('2026-12-21', '2027-01-03');
+  assert.equal(d.categories.length, 6);
+  const titles = d.items.map(i => `${i.date} ${i.title}`);
+  for (const t of ['2026-12-22 Textures / Interlude', '2026-12-23 Jirani', '2026-12-24 RnB Live', '2026-12-25 Zahabu Sundowner', '2026-12-27 Sunday market', '2026-12-29 Textures / Interlude']) assert.ok(titles.includes(t), t);
+
+  // Staff only, same-origin writes, bad ranges
+  assert.equal((await cal('/admin/api/calendar?from=2026-12-01&to=2026-12-31', 'GET', null, {...calEnv, LOCAL_DEV:false})).status, 403, 'needs sign-in');
+  assert.equal((await cal('/admin/api/calendar?from=2026-01-01&to=2028-01-01')).status, 400, 'at most a year at a time');
+  assert.equal((await cal('/admin/api/calendar/events', 'POST', {title:'x'}, calEnv, {origin:'https://evil.example'})).status, 403, 'other sites can’t write');
+
+  // Create, read, edit, delete
+  const cat = d.categories.find(c => c.name === 'Special event').id;
+  let r = await cal('/admin/api/calendar/events', 'POST', {title:'New Year’s Eve', categoryId:cat, startDate:'2026-12-31', allDay:false, startTime:'20:00', endTime:'04:00', place:'Garden', notes:'Private note', crew:[{name:'Wanjiru', role:'Sound'}, {name:'Otieno', role:'Lights'}]});
+  assert.equal(r.status, 200); const nye = (await r.json()).id;
+  d = await get('2026-12-31', '2026-12-31');
+  const ev = d.items.find(i => i.eventId === nye);
+  assert.equal(ev.startTime, '20:00'); assert.equal(ev.crew.length, 2); assert.equal(ev.place, 'Garden');
+  assert.equal((await (await cal(`/admin/api/calendar/events/${nye}`)).json()).event.updatedBy, 'preview@localhost');
+  assert.equal((await cal(`/admin/api/calendar/events/${nye}`, 'PUT', {title:'NYE', categoryId:cat, startDate:'2026-12-31', crew:[]})).status, 200);
+  assert.equal((await get('2026-12-31', '2026-12-31')).items.find(i => i.eventId === nye).title, 'NYE');
+  assert.equal((await cal('/admin/api/calendar/events', 'POST', {title:'Bad', categoryId:999, startDate:'2026-12-31'})).status, 400, 'unknown category');
+
+  // "This date only" on a repeating event: change, skip, undo
+  const tue = 'seed-tuesday';
+  assert.equal((await cal(`/admin/api/calendar/events/${tue}/dates/2026-12-29`, 'PUT', {title:'Interlude', allDay:false, startTime:'19:00', crew:[{name:'DJ A', role:'DJ'}]})).status, 200);
+  d = await get('2026-12-22', '2027-01-05');
+  const tues = d.items.filter(i => i.eventId === tue);
+  assert.deepEqual(tues.map(i => i.title), ['Textures / Interlude', 'Interlude', 'Textures / Interlude'], 'only that date changed');
+  assert.ok(tues[1].changed && tues[1].startTime === '19:00' && tues[1].crew[0].name === 'DJ A');
+  assert.equal((await cal(`/admin/api/calendar/events/${tue}/dates/2026-12-30`, 'PUT', {skipped:true})).status, 400, 'not a date it happens on');
+  assert.equal((await cal(`/admin/api/calendar/events/${tue}/dates/2027-01-05`, 'PUT', {skipped:true})).status, 200);
+  assert.equal((await get('2026-12-22', '2027-01-05')).items.filter(i => i.eventId === tue).length, 2, 'skipped date gone');
+  assert.deepEqual((await (await cal(`/admin/api/calendar/events/${tue}`)).json()).event.skipped, ['2027-01-05']);
+  assert.equal((await cal(`/admin/api/calendar/events/${tue}/dates/2027-01-05`, 'DELETE')).status, 200);
+  assert.equal((await get('2026-12-22', '2027-01-05')).items.filter(i => i.eventId === tue).length, 3, 'brought back');
+
+  // Crew dates from the Tracker appear read-only
+  db.prepare("INSERT INTO work_dates (id, date, lead, supports, event_name, work_type, status) VALUES ('cal-crew', '2026-12-31', 'Lead Tech', '[\"Helper\"]', 'NYE', 'Event', 'Planned')").run();
+  d = await get('2026-12-31', '2026-12-31');
+  assert.deepEqual(d.crew.map(w => [w.lead, w.supports[0], w.eventName]), [['Lead Tech', 'Helper', 'NYE']]);
+
+  // Categories: add, rename/colour, no duplicates, delete only when unused
+  r = await (await cal('/admin/api/calendar/categories', 'POST', {name:'Rehearsal', color:'#123456'})).json();
+  const reh = r.categories.find(c => c.name === 'Rehearsal');
+  assert.ok(reh && reh.sort === 7);
+  assert.equal((await cal('/admin/api/calendar/categories', 'POST', {name:'rehearsal', color:'#123456'})).status, 409);
+  assert.equal((await cal('/admin/api/calendar/categories', 'POST', {name:'X', color:'red'})).status, 400, 'colours are #rrggbb');
+  assert.equal((await (await cal(`/admin/api/calendar/categories/${reh.id}`, 'PUT', {name:'Rehearsals', color:'#abcdef', sort:0})).json()).categories[0].name, 'Rehearsals', 'reorder');
+  assert.equal((await cal(`/admin/api/calendar/categories/${cat}`, 'DELETE')).status, 409, 'in use');
+  assert.equal((await cal(`/admin/api/calendar/categories/${reh.id}`, 'DELETE')).status, 200);
+
+  // Phone feed: private link, renewing kills the old one, no notes, crew included
+  const feed = (await (await cal('/admin/api/calendar/feed')).json()).url;
+  assert.match(feed, /^https:\/\/zahabu\.co\.ke\/api\/calendar\/[0-9a-f]{64}\.ics$/);
+  assert.equal((await (await cal('/admin/api/calendar/feed')).json()).url, feed, 'same link until renewed');
+  const pub = path => photosWorker.fetch(new Request('https://zahabu.co.ke' + path), {...calEnv, LOCAL_DEV:false});
+  db.prepare("INSERT INTO cal_events (id, title, category_id, start_date, all_day, start_time, end_time, place, notes, crew, created_at, updated_at) VALUES ('feed-test', 'Late; show, test', ?, date('now', '+3 hours', '+5 days'), 0, '22:00', '02:00', 'Garden', 'SECRET NOTE', '[{\"name\":\"Wanjiru\",\"role\":\"Sound\"}]', '', '')").run(cat);
+  r = await pub(new URL(feed).pathname);
+  assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /text\/calendar/);
+  const ics = await r.text();
+  assert.ok(ics.startsWith('BEGIN:VCALENDAR\r\n') && ics.endsWith('END:VCALENDAR\r\n'));
+  assert.ok(ics.includes('SUMMARY:Late\\; show\\, test') && ics.includes('LOCATION:Garden') && ics.includes('Wanjiru (Sound)'));
+  assert.ok(!ics.includes('SECRET NOTE'), 'notes stay private');
+  assert.ok(/DTSTART:\d{8}T190000Z/.test(ics) && /DTEND:\d{8}T230000Z/.test(ics), '22:00–02:00 Nairobi = 19:00–23:00 UTC');
+  assert.ok(ics.includes('SUMMARY:Textures / Interlude') && ics.includes('DTSTART;VALUE=DATE:'), 'weekly nights as all-day');
+  assert.ok(ics.split('\r\n').every(l => new TextEncoder().encode(l).length <= 75), 'lines folded');
+  assert.equal((await pub('/api/calendar/' + '0'.repeat(64) + '.ics')).status, 404, 'wrong key');
+  assert.equal((await pub('/api/calendar/nope')).status, 404);
+  const renewed = (await (await cal('/admin/api/calendar/feed/renew', 'POST')).json()).url;
+  assert.notEqual(renewed, feed);
+  assert.equal((await pub(new URL(feed).pathname)).status, 404, 'old link stops working');
+  assert.equal((await pub(new URL(renewed).pathname)).status, 200);
+  assert.equal((await cal('/admin/api/calendar/feed/renew', 'POST', null, calEnv, {origin:'https://evil.example'})).status, 403);
+  assert.ok(buildIcs([], [], []).includes('X-WR-CALNAME:Zahabu staff'));
+
+  // Delete a whole series (and its date changes)
+  assert.equal((await cal(`/admin/api/calendar/events/${tue}`, 'DELETE')).status, 200);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM cal_changes WHERE event_id = 'seed-tuesday'").get().n, 0);
+  assert.equal((await cal(`/admin/api/calendar/events/${tue}`)).status, 404);
+
+  // Page and menu
+  const page = await (await photosWorker.fetch(new Request(A + '/calendar'), calEnv)).text();
+  assert.match(page, /<h1>Calendar<\/h1>/); assert.match(page, /calendar" aria-current="page">Calendar/);
+  assert.equal((await photosWorker.fetch(new Request(A + '/admin/calendar.js'), calEnv)).status, 200);
+  for (const f of ['overview.html', 'messages.html', 'stories.html', 'admin.html', 'tracker.html', 'inventory.html']) assert.ok((await readFile(f, 'utf8')).includes('admin.zahabu.co.ke/calendar">Calendar'), `${f} menu has Calendar`);
+  console.log('Verified calendar: repeats (weekly, fortnightly, monthly, until), this-date-only changes and skips, events CRUD, staff-only and same-origin, Tracker crew dates, categories, private phone feed (.ics) and the page.');
+}

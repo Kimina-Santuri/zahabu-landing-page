@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Calendar · Zahabu</title>
+  <link rel="icon" href="/admin/favicon.ico">
+  <style>
+    @font-face { font-family:Futura; src:url("/admin/Futura-Regular.ttf") format("truetype"); font-display:swap; }
+    :root { --ink:#141814; --muted:#5f6a63; --line:rgba(20,24,20,.16); --paper:#fff; --soft:#f3f5f2; --forest:#2f5d3a; --danger:#a3312b; --crew:#141814; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:Futura, Arial, sans-serif; color:var(--ink); background:var(--soft); line-height:1.45; }
+    button, input, select, textarea { font:inherit; color:inherit; }
+    button { cursor:pointer; }
+    a { color:inherit; }
+    [hidden] { display:none !important; }
+    :focus-visible { outline:2px solid var(--ink); outline-offset:2px; }
+
+    header { display:flex; align-items:center; gap:16px; flex-wrap:wrap; padding:20px clamp(16px, 4vw, 40px); background:var(--paper); border-bottom:1px solid var(--line); }
+    header img { width:96px; display:block; }
+    .nav { display:flex; gap:6px; margin-right:auto; flex-wrap:wrap; }
+    .nav a { padding:8px 14px; border-radius:999px; font-size:12px; letter-spacing:.14em; text-transform:uppercase; text-decoration:none; }
+    .nav a[aria-current="page"] { background:var(--ink); color:#fff; }
+    .who { font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
+
+    main { padding:28px clamp(12px, 3vw, 36px) 64px; max-width:1240px; margin:0 auto; }
+    h1 { font-weight:normal; font-size:clamp(26px, 4vw, 36px); text-transform:uppercase; letter-spacing:.02em; }
+    .intro { color:var(--muted); margin-top:4px; max-width:700px; font-size:15px; }
+
+    .btn { display:inline-flex; align-items:center; gap:6px; padding:9px 16px; border-radius:999px; border:1px solid var(--ink); background:var(--paper); font-size:12px; letter-spacing:.1em; text-transform:uppercase; text-decoration:none; white-space:nowrap; }
+    .btn.primary { background:var(--ink); color:#fff; }
+    .btn.primary:hover { background:var(--forest); border-color:var(--forest); }
+    .btn.danger { color:var(--danger); border-color:var(--danger); }
+    .btn.plain { border-color:var(--line); }
+    .btn:disabled { opacity:.5; cursor:wait; }
+
+    .bar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:22px 0 12px; }
+    .bar .title { font-size:20px; text-transform:uppercase; letter-spacing:.04em; min-width:12ch; }
+    .bar .push { margin-left:auto; display:flex; flex-wrap:wrap; gap:8px; }
+    .arrows { display:inline-flex; gap:4px; }
+    .arrows button { width:38px; height:38px; border-radius:50%; border:1px solid var(--line); background:var(--paper); font-size:18px; line-height:1; }
+    .seg { display:inline-flex; padding:3px; border:1px solid var(--line); border-radius:999px; background:var(--paper); }
+    .seg button { border:0; background:none; padding:7px 14px; border-radius:999px; font-size:12px; letter-spacing:.1em; text-transform:uppercase; }
+    .seg button[aria-pressed="true"] { background:var(--ink); color:#fff; }
+
+    .chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px; }
+    .chip { display:inline-flex; align-items:center; gap:7px; padding:6px 12px; border-radius:999px; border:1px solid var(--line); background:var(--paper); font-size:13px; }
+    .chip i, .dot { width:10px; height:10px; border-radius:50%; background:var(--c); display:inline-block; flex:none; }
+    .chip[aria-pressed="false"] { opacity:.45; text-decoration:line-through; }
+
+    .panel { background:var(--paper); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+    .message { padding:48px 20px; text-align:center; color:var(--muted); }
+    .message.error { color:var(--danger); }
+
+    /* Month */
+    .month { display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); }
+    .month .dow { padding:8px 10px; font-size:11px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); border-bottom:1px solid var(--line); }
+    .day { min-height:118px; border-right:1px solid var(--line); border-bottom:1px solid var(--line); padding:6px; display:flex; flex-direction:column; gap:3px; text-align:left; background:none; border-top:0; border-left:0; font-size:13px; }
+    .day:nth-child(7n) { border-right:0; }
+    .day.out { background:#fafbf9; color:var(--muted); }
+    .day.sel { box-shadow:inset 0 0 0 2px var(--ink); }
+    .day .n { font-size:13px; width:26px; height:26px; display:grid; place-items:center; border-radius:50%; }
+    .day.today .n { background:var(--ink); color:#fff; }
+    .pill { display:block; width:100%; text-align:left; border:0; border-left:4px solid var(--c); background:color-mix(in srgb, var(--c) 13%, white); border-radius:5px; padding:2px 6px; font-size:12px; line-height:1.35; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .pill b { font-weight:normal; color:var(--muted); margin-right:4px; }
+    .pill.crew { --c:var(--crew); background:#eef0ed; }
+    .more { font-size:12px; color:var(--muted); padding-left:6px; }
+    .dots { display:none; gap:3px; flex-wrap:wrap; padding-left:2px; }
+    @media (max-width:760px) {
+      .day { min-height:58px; padding:4px; align-items:center; }
+      .day .pill, .day .more { display:none; }
+      .day .dots { display:flex; justify-content:center; }
+      .month .dow { padding:6px 2px; text-align:center; font-size:10px; letter-spacing:.06em; }
+    }
+
+    /* Day list (under the month), week and list views */
+    .agenda { padding:6px 18px 14px; }
+    .agenda h2 { font-weight:normal; font-size:13px; letter-spacing:.14em; text-transform:uppercase; padding:14px 0 6px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:10px; }
+    .agenda h2 .btn { margin-left:auto; padding:6px 12px; font-size:11px; }
+    .agenda h2.today { color:var(--forest); }
+    .item { display:grid; grid-template-columns:96px 1fr; gap:12px; width:100%; text-align:left; background:none; border:0; border-bottom:1px solid var(--line); padding:10px 0; }
+    .item:last-child { border-bottom:0; }
+    .item .t { font-size:13px; color:var(--muted); padding-top:2px; }
+    .item .what { display:flex; flex-direction:column; gap:2px; border-left:4px solid var(--c); padding-left:10px; }
+    .item .what strong { font-weight:normal; font-size:16px; }
+    .item .sub { font-size:13px; color:var(--muted); }
+    .item .work { font-size:13px; }
+    .item .work span { display:inline-block; background:var(--soft); border-radius:999px; padding:1px 9px; margin:2px 4px 0 0; }
+    .item.crew .what { --c:var(--crew); }
+    .none { color:var(--muted); font-size:14px; padding:10px 0; }
+    .week { display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); }
+    .week > section { border-right:1px solid var(--line); min-height:320px; padding:0 8px 10px; }
+    .week > section:last-child { border-right:0; }
+    .week h2 { font-weight:normal; font-size:12px; letter-spacing:.12em; text-transform:uppercase; padding:10px 0 8px; border-bottom:1px solid var(--line); margin-bottom:6px; display:flex; justify-content:space-between; align-items:center; }
+    .week h2.today { color:var(--forest); }
+    .week h2 button { border:0; background:none; font-size:18px; line-height:1; color:var(--muted); }
+    .week .item { grid-template-columns:1fr; gap:2px; padding:8px 0; }
+    @media (max-width:900px) { .week { grid-template-columns:1fr; } .week > section { border-right:0; border-bottom:1px solid var(--line); min-height:0; } .week .item { grid-template-columns:96px 1fr; } }
+
+    /* Dialogs */
+    dialog { margin:auto; border:0; border-radius:18px; padding:0; width:min(560px, calc(100vw - 24px)); max-height:calc(100vh - 24px); box-shadow:0 30px 80px -20px rgba(0,0,0,.45); }
+    dialog::backdrop { background:rgba(20,24,20,.45); }
+    dialog form { padding:22px; display:grid; gap:12px; }
+    dialog h2 { font-weight:normal; font-size:20px; text-transform:uppercase; letter-spacing:.02em; }
+    dialog p { font-size:14px; color:var(--muted); }
+    label.f { display:grid; gap:4px; font-size:12px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); }
+    label.f input, label.f select, label.f textarea, .crewrow input, .catrow input[type=text], .copy input { font-size:16px; letter-spacing:0; text-transform:none; color:var(--ink); padding:9px 11px; border:1px solid var(--line); border-radius:10px; background:var(--paper); width:100%; min-width:0; }
+    label.f textarea { min-height:84px; resize:vertical; }
+    .row2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .row3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; align-items:end; }
+    .tick { display:flex; align-items:center; gap:8px; font-size:15px; }
+    .tick input { width:18px; height:18px; accent-color:var(--forest); }
+    .scope { display:flex; flex-wrap:wrap; gap:8px; padding:10px 12px; background:var(--soft); border-radius:12px; font-size:15px; }
+    .scope label { display:flex; gap:6px; align-items:center; margin-right:10px; }
+    .crewrows { display:grid; gap:6px; }
+    .crewrow { display:grid; grid-template-columns:1.3fr 1fr 34px; gap:6px; }
+    .crewrow button, .catrow button { border:1px solid var(--line); background:var(--paper); border-radius:10px; }
+    .acts { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:4px; }
+    .acts .push { margin-left:auto; display:flex; gap:8px; }
+    .err { color:var(--danger); font-size:14px; }
+    .fine { font-size:12px; color:var(--muted); }
+    .skips { display:flex; flex-wrap:wrap; gap:6px; font-size:13px; }
+    .skips button { border:1px solid var(--line); background:var(--paper); border-radius:999px; padding:3px 10px; font-size:12px; }
+    .catrow { display:grid; grid-template-columns:44px 1fr 34px 34px 34px; gap:6px; align-items:center; }
+    .catrow input[type=color] { width:44px; height:40px; border:1px solid var(--line); border-radius:10px; padding:2px; background:var(--paper); }
+    .copy { display:grid; grid-template-columns:1fr auto; gap:6px; }
+    ol.how { padding-left:20px; font-size:14px; display:grid; gap:4px; }
+    @media (max-width:520px) { .row2, .row3 { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <img src="/admin/logo.png" alt="Zahabu">
+    <nav class="nav"><a href="https://admin.zahabu.co.ke/">Overview</a><a href="https://admin.zahabu.co.ke/calendar" aria-current="page">Calendar</a><a href="https://admin.zahabu.co.ke/stories">Stories</a><a href="https://admin.zahabu.co.ke/photos">Photos</a><a href="https://admin.zahabu.co.ke/messages">Messages</a><a href="https://admin.zahabu.co.ke/tracker/">Tracker</a><a href="https://admin.zahabu.co.ke/inventory/">Inventory</a></nav>
+    <span class="who" id="who"></span>
+  </header>
+  <main>
+    <h1>Calendar</h1>
+    <p class="intro">Everything happening at Zahabu and who’s working it. Crew work dates come from the Tracker.</p>
+    <div class="bar">
+      <span class="arrows"><button type="button" id="prev" aria-label="Earlier">‹</button><button type="button" id="next" aria-label="Later">›</button></span>
+      <button class="btn plain" type="button" id="todayBtn">Today</button>
+      <span class="title" id="title"></span>
+      <div class="seg" role="group" aria-label="View" id="views"><button type="button" data-v="month">Month</button><button type="button" data-v="week">Week</button><button type="button" data-v="list">List</button></div>
+      <div class="push">
+        <button class="btn primary" type="button" id="add">+ New event</button>
+        <button class="btn" type="button" id="catsBtn">Categories</button>
+        <button class="btn" type="button" id="feedBtn">Phone calendar</button>
+      </div>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div class="panel" id="out"><p class="message">Loading…</p></div>
+  </main>
+
+  <datalist id="roles"><option value="Sound"><option value="Lights"><option value="DJ"><option value="Host"><option value="Manager"><option value="Bar"><option value="Door"><option value="Security"><option value="Kitchen"><option value="Cleaning"></datalist>
+
+  <dialog id="evDialog"><form id="evForm" method="dialog" novalidate>
+    <h2 id="evHead">New event</h2>
+    <div class="scope" id="scope" hidden>
+      <label><input type="radio" name="scope" value="date" checked> <span id="scopeDate">This date only</span></label>
+      <label><input type="radio" name="scope" value="all"> Every date</label>
+    </div>
+    <label class="f">Name<input id="fTitle" maxlength="120" required></label>
+    <div class="row2">
+      <label class="f">Category<select id="fCat"></select></label>
+      <label class="f">Place<input id="fPlace" maxlength="120" placeholder="e.g. Garden, Studio"></label>
+    </div>
+    <div class="row2 series">
+      <label class="f">Date<input type="date" id="fDate" required></label>
+      <label class="f" id="lastDayWrap">Last day <small>(if several days)</small><input type="date" id="fEnd"></label>
+    </div>
+    <label class="tick"><input type="checkbox" id="fAllDay" checked> All day</label>
+    <div class="row2" id="timesWrap" hidden>
+      <label class="f">Starts<input type="time" id="fStart"></label>
+      <label class="f">Ends<input type="time" id="fFinish"></label>
+    </div>
+    <div class="row2 series">
+      <label class="f">Repeat<select id="fRepeat"><option value="none">Doesn’t repeat</option><option value="weekly">Every week</option><option value="fortnightly">Every 2 weeks</option><option value="monthly">Every month (same date)</option></select></label>
+      <label class="f" id="untilWrap" hidden>Until <small>(leave empty: no end)</small><input type="date" id="fUntil"></label>
+    </div>
+    <div class="f" style="display:grid;gap:6px"><span class="fine" style="letter-spacing:.1em;text-transform:uppercase">Who’s working</span>
+      <div class="crewrows" id="crewRows"></div>
+      <div><button class="btn plain" type="button" id="addPerson">+ Add person</button></div>
+    </div>
+    <label class="f">Notes <small>(not in the phone calendar)</small><textarea id="fNotes" maxlength="4000"></textarea></label>
+    <div class="skips series" id="skips" hidden></div>
+    <p class="fine" id="evMeta"></p>
+    <p class="err" id="evErr" role="alert"></p>
+    <div class="acts">
+      <button class="btn danger" type="button" id="evDelete" hidden>Delete</button>
+      <button class="btn plain" type="button" id="evUndo" hidden>Undo changes to this date</button>
+      <div class="push"><button class="btn plain" type="button" id="evCancel">Cancel</button><button class="btn primary" type="submit" id="evSave">Save</button></div>
+    </div>
+  </form></dialog>
+
+  <dialog id="crewDialog"><form method="dialog">
+    <h2 id="crewHead">Crew</h2>
+    <div id="crewBody"></div>
+    <p class="fine">Crew work dates are kept in the Tracker. Change them there.</p>
+    <div class="acts"><a class="btn" id="crewOpen" href="https://admin.zahabu.co.ke/tracker/">Open the Tracker</a><div class="push"><button class="btn primary">Close</button></div></div>
+  </form></dialog>
+
+  <dialog id="catDialog"><form id="catForm" method="dialog">
+    <h2>Categories</h2>
+    <p>Each event has one category. Pick a colour and a name; changes save as you go. A category can only be deleted when no event uses it.</p>
+    <div class="crewrows" id="catRows"></div>
+    <div class="catrow"><input type="color" id="newColor" value="#3b5b8c" aria-label="Colour for the new category"><input type="text" id="newName" maxlength="40" placeholder="New category"><span></span><span></span><button type="button" id="newCat" aria-label="Add category">+</button></div>
+    <p class="err" id="catErr" role="alert"></p>
+    <div class="acts"><div class="push"><button class="btn primary">Done</button></div></div>
+  </form></dialog>
+
+  <dialog id="feedDialog"><form method="dialog">
+    <h2>Phone calendar</h2>
+    <p>Add this private link to Google Calendar or your iPhone, and Zahabu’s events and crew show up there, updating on their own. It shows names, times, places and who’s working, not notes. Anyone with the link can see it, so keep it among staff.</p>
+    <div class="copy"><input id="feedUrl" readonly aria-label="Private calendar link"><button class="btn" type="button" id="feedCopy">Copy</button></div>
+    <ol class="how">
+      <li><b>iPhone or Mac:</b> <a id="feedWebcal" href="#">tap here to subscribe</a>, or Settings → Calendar → Accounts → Add Account → Other → Add Subscribed Calendar, and paste the link.</li>
+      <li><b>Google Calendar (on a computer):</b> Other calendars → + → From URL, paste the link, Add calendar. It then shows on Android too. Google can take several hours to pick up changes.</li>
+    </ol>
+    <p class="fine">If the link reaches someone it shouldn’t, make a new one: the old link stops working, and everyone has to add the new one.</p>
+    <p class="err" id="feedErr" role="alert"></p>
+    <div class="acts"><button class="btn danger" type="button" id="feedRenew">Make a new link</button><div class="push"><button class="btn primary">Done</button></div></div>
+  </form></dialog>
+
+  <script src="/admin/calendar.js"></script>
+</body>
+</html>

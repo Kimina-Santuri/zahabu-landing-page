@@ -8,6 +8,7 @@
 // Stories: zahabu.co.ke/stories* is routed here too (wrangler.photos.toml); stories.mjs serves those pages.
 
 import { createStories } from './stories.mjs';
+import { createCalendar } from './calendar.mjs';
 
 const MAX_PHOTOS_PER_SUBMISSION = 5;
 const MAX_FULL_BYTES = 3 * 1024 * 1024;
@@ -677,6 +678,8 @@ async function handleAdmin(request, env, url) {
 
   const storiesResponse = await stories.adminRoute(request, env, url, email);
   if (storiesResponse) return storiesResponse;
+  const calendarResponse = await calendar.adminRoute(request, env, url, email);
+  if (calendarResponse) return calendarResponse;
 
   const mediaMatch = url.pathname.match(/^\/admin\/media\/(thumb|full)\/([0-9a-f-]{36})\.jpg$/);
   if (mediaMatch && request.method === 'GET') return serveMedia(env, mediaMatch[1], mediaMatch[2], {requireApproved:false});
@@ -736,7 +739,8 @@ async function handleAdmin(request, env, url) {
   const assetPath = url.pathname === '/admin' || url.pathname === '/admin/' ? '/admin/index.html'
     : url.pathname === '/admin/messages' ? '/admin/messages.html'
     : url.pathname === '/admin/overview' ? '/admin/overview.html'
-    : url.pathname === '/admin/stories' ? '/admin/stories.html' : url.pathname;
+    : url.pathname === '/admin/stories' ? '/admin/stories.html'
+    : url.pathname === '/admin/calendar' ? '/admin/calendar.html' : url.pathname;
   const asset = PHOTO_ASSETS[assetPath];
   if (!asset) return new Response('Not found', {status:404});
   return new Response(Uint8Array.from(atob(asset.data), char => char.charCodeAt(0)), {headers:{
@@ -756,7 +760,7 @@ const STAFF_ORIGIN = 'https://admin.zahabu.co.ke';
 // /inventory prefix taken off; their data and code stay where they were. /admin/... keeps serving the APIs, media and
 // vendor pages the photo/message/story pages already call.
 const ADMIN_HOST = 'admin.zahabu.co.ke';
-const ADMIN_PAGES = {'/':'/admin/overview', '/overview':'/admin/overview', '/photos':'/admin', '/messages':'/admin/messages', '/stories':'/admin/stories'};
+const ADMIN_PAGES = {'/':'/admin/overview', '/overview':'/admin/overview', '/photos':'/admin', '/messages':'/admin/messages', '/stories':'/admin/stories', '/calendar':'/admin/calendar'};
 async function adminHost(request, env, url) {
   const path = url.pathname;
   if (path === '/tracker' || path === '/inventory') return Response.redirect(`${url.origin}${path}/${url.search}`, 301);
@@ -783,6 +787,7 @@ function toAdmin(env, url, request) {
 }
 const stories = createStories({json, escapeHtml, verifyTurnstile, hashIp, sanitizeJpeg, allowedOrigins});
 export const storiesForTests = stories;
+const calendar = createCalendar({json});
 
 export default {
   async fetch(request, env) {
@@ -804,6 +809,8 @@ export default {
       if (siteHost && !url.pathname.startsWith('/api/') && !url.pathname.startsWith('/media/')) return new Response('Not found', {status:404});
       if (!siteHost && url.hostname !== 'photos.zahabu.co.ke' && url.hostname.endsWith('zahabu.co.ke')) return new Response('Not found', {status:404});
       if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) return await handleAdmin(request, env, url);
+      // Private phone-calendar feed (the key in the address is the password; see calendar.mjs).
+      if (url.pathname.startsWith('/api/calendar/')) return await calendar.publicRoute(request, env, url) || new Response('Not found', {status:404});
 
       if (url.pathname === '/api/photos') {
         if (request.method === 'OPTIONS') return new Response(null, {status:204, headers:{...corsHeaders(request, env), 'Access-Control-Allow-Methods':'GET, POST', 'Access-Control-Max-Age':'86400'}});

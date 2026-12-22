@@ -38,6 +38,11 @@ db.exec(await readFile('migrations/0010_mixes.sql','utf8'));
 db.exec(await readFile('migrations/0011_story_reads.sql','utf8'));
 db.exec(await readFile('migrations/0012_site_stats.sql','utf8'));
 db.exec(await readFile('migrations/0013_cloudflare_daily.sql','utf8'));
+// 0015: calendar (has seed rows, so run once).
+if (!db.prepare('SELECT name FROM _local_migrations WHERE name = ?').get('0015_calendar.sql')) {
+  db.exec(await readFile('migrations/0015_calendar.sql','utf8'));
+  db.prepare('INSERT INTO _local_migrations VALUES (?)').run('0015_calendar.sql');
+}
 const env={DB:localD1(db)};
 // Turnstile's published test secret always passes; LOCAL_DEV skips Cloudflare Access for /admin.
 // CF_ANALYTICS_TOKEN in the environment (optional) shows real Cloudflare numbers on the local Overview.
@@ -52,7 +57,7 @@ const photosEnv={...(process.env.CF_ANALYTICS_TOKEN?{CF_ANALYTICS_TOKEN:process.
     console.log('Brevo call (not sent):',path,JSON.stringify({...body,htmlContent:body?.htmlContent?`saved to ${file}`:undefined}));
     return path==='/emailCampaigns'?{id:Math.floor(Math.random()*1000)}:{};
   }};
-const isPhotoRoute=path=>path==='/stories'||path.startsWith('/stories/')||path.startsWith('/api/photos')||path==='/api/contact'||path==='/api/vendors'||path.startsWith('/media/')||path==='/admin'||path.startsWith('/admin/');
+const isPhotoRoute=path=>path==='/stories'||path.startsWith('/stories/')||path.startsWith('/api/photos')||path==='/api/contact'||path==='/api/vendors'||path.startsWith('/api/calendar/')||path.startsWith('/media/')||path==='/admin'||path.startsWith('/admin/');
 http.createServer(async(req,res)=>{
   try {
     const chunks=[]; for await(const chunk of req) chunks.push(chunk);
@@ -61,7 +66,7 @@ http.createServer(async(req,res)=>{
     const response=isPhotoRoute(path)?await photosWorker.fetch(request,photosEnv):await worker.fetch(request,env);
     res.writeHead(response.status,Object.fromEntries(response.headers)); res.end(Buffer.from(await response.arrayBuffer()));
   } catch (error) {console.error(error);res.writeHead(500);res.end('Preview unavailable');}
-}).listen(5173,'127.0.0.1',()=>console.log('Local: http://localhost:5173/ (site), /tracker.html, /admin (photo review), /admin/overview, /admin/messages, /admin/stories, /stories'));
+}).listen(5173,'127.0.0.1',()=>console.log('Local: http://localhost:5173/ (site), /tracker.html, /admin (photo review), /admin/overview, /admin/messages, /admin/stories, /admin/calendar, /stories'));
 // The inventory owns '/' on its own hostname, so it gets its own port. INVENTORY_ROLE=viewer previews the read-only view.
 const inventoryEnv={DB:localD1(db),MEDIA:localR2('/private/tmp/zahabu-inventory-preview'),LOCAL_DEV:true,EDITOR_EMAILS:process.env.INVENTORY_ROLE==='viewer'?'':'preview@localhost'};
 http.createServer(async(req,res)=>{
