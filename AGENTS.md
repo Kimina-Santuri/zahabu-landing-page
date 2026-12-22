@@ -575,3 +575,8 @@ month/week/list views, phone calendar feed; staff only.
   81a2713a, photos a99a36c8, tracker 1c59175c (only tracker.html differed from tracker-view before deploy, by the
   staff-access line). admin.zahabu.co.ke still Zoho-only (302 to sign-in). Not yet seen signed in by the user;
   One-time PIN + policy not yet added (user's step).
+- **Zero Trust done 2026-12-22 (Claude through the browser extension, user asked):** app "photos" login methods = Zoho +
+  One-time PIN (instant auth now off); new policy "Outside people (email code)" (Allow, Include Login Methods = One-time
+  PIN), second after "Zahabu staff". Access login page customised: name ZAHABU, logo zahabu.co.ke/images/logo-wordmark.png,
+  header + message explaining Zoho for staff / email code for others. Checked with curl: live sign-in page shows the
+  wording, the email box and Zoho. Not yet tried end to end with a real outside email.
