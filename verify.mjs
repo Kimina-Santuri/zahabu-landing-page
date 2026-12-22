@@ -980,7 +980,16 @@ console.log('Verified stories: staff-only editor API, body checks and escaping, 
   // Crew dates from the Tracker appear read-only
   db.prepare("INSERT INTO work_dates (id, date, lead, supports, event_name, work_type, status) VALUES ('cal-crew', '2026-12-31', 'Lead Tech', '[\"Helper\"]', 'NYE', 'Event', 'Planned')").run();
   d = await get('2026-12-31', '2026-12-31');
-  assert.deepEqual(d.crew.map(w => [w.lead, w.supports[0], w.eventName]), [['Lead Tech', 'Helper', 'NYE']]);
+  assert.equal(d.crew.length, 0, 'a Tracker date matching an event joins it');
+  assert.deepEqual(d.items.find(i => i.eventId === nye).tracker, [{name:'Lead Tech', role:'Lead tech'}, {name:'Helper', role:'Support'}]);
+  db.prepare("INSERT INTO work_dates (id, date, lead, supports, event_name, work_type, status) VALUES ('cal-crew2', '2026-11-26', 'Nicole', '[\"Sam\"]', 'RNB LIVE', 'Event', 'Completed'), ('cal-crew3', '2026-11-22', 'N/A', '[]', 'Umoja Sunday Dub Club', 'Event', 'Completed')").run();
+  d = await get('2026-11-20', '2026-11-30');
+  const rnb = d.crew.find(w => w.date === '2026-11-26'), dub = d.crew.find(w => w.date === '2026-11-22');
+  assert.equal(rnb.eventName, 'RNB LIVE'); assert.deepEqual(rnb.people.map(p => p.name), ['Nicole', 'Sam']);
+  assert.equal(rnb.categoryId, d.categories.find(c => c.name === 'Weekly night').id, 'past RnB Live coloured as a weekly night');
+  assert.equal(dub.categoryId, null); assert.deepEqual(dub.people, [], '"N/A" is not a name');
+  const { sameName } = await import('./calendar.mjs');
+  for (const [a, b, want] of [['RnB Live', 'RNB LIVE', true], ['Textures / Interlude', 'Interludes', true], ['Jirani', 'Jirani + Munyu', true], ['Sunday market', 'Moov Sunday Service', false], ['Zahabu Sundowner', 'Sunset Groove', false]]) assert.equal(sameName(a, b), want, `${a} ~ ${b}`);
 
   // Categories: add, rename/colour, no duplicates, delete only when unused
   r = await (await cal('/admin/api/calendar/categories', 'POST', {name:'Rehearsal', color:'#123456'})).json();
@@ -1006,6 +1015,7 @@ console.log('Verified stories: staff-only editor API, body checks and escaping, 
   assert.ok(!ics.includes('SECRET NOTE'), 'notes stay private');
   assert.ok(/DTSTART:\d{8}T190000Z/.test(ics) && /DTEND:\d{8}T230000Z/.test(ics), '22:00–02:00 Nairobi = 19:00–23:00 UTC');
   assert.ok(ics.includes('SUMMARY:Textures / Interlude') && ics.includes('DTSTART;VALUE=DATE:'), 'weekly nights as all-day');
+  assert.ok(ics.includes('SUMMARY:RNB LIVE') && ics.includes('Nicole (lead)\\, Sam (support)'), 'Tracker dates named after the event, with crew');
   assert.ok(ics.split('\r\n').every(l => new TextEncoder().encode(l).length <= 75), 'lines folded');
   assert.equal((await pub('/api/calendar/' + '0'.repeat(64) + '.ics')).status, 404, 'wrong key');
   assert.equal((await pub('/api/calendar/nope')).status, 404);

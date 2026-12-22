@@ -149,6 +149,32 @@ function utcStamp(date, time, plusHours = 0) {  // Nairobi date + time → UTC 2
   const t = Date.parse(`${date}T${time}:00Z`) - 3 * 3600000 + plusHours * 3600000;
   return new Date(t).toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
 }
+// ---------- Tracker crew dates ----------
+// Each Tracker work date (event name + lead + supports) is joined to the calendar event it belongs to: same date and
+// a matching name ("RNB LIVE" ↔ "RnB Live", "Interludes" ↔ "Textures / Interlude", "Jirani + Munyu" ↔ "Jirani").
+// Matched: the crew shows on that event. Not matched: it shows as its own entry, named after the Tracker's event,
+// coloured like a calendar event with the same name on any date (e.g. past weekly nights), else in ink.
+const BLANK = /^(n\/?a|none|-+|tbc|tba)$/i;
+const norm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, '').replace(/s$/, '');
+const parts = t => [t, ...String(t || '').split(/[\/+&,]|\bx\b|\bw\//i)].map(norm).filter(p => p.length >= 3);
+export const sameName = (a, b) => { const A = parts(a), B = parts(b); return A.some(x => B.some(y => x === y || (x.length >= 5 && y.length >= 5 && (x.includes(y) || y.includes(x))))); };
+export function trackerPeople(w) {
+  const lead = BLANK.test(String(w.lead || '').trim()) ? '' : String(w.lead || '').trim();
+  return [...(lead ? [{name: lead, role: 'Lead tech'}] : []), ...(w.supports || []).map(n => String(n).trim()).filter(n => n && !BLANK.test(n)).map(name => ({name, role: 'Support'}))];
+}
+export function mergeTracker(items, crewDays, knownTitles = []) {
+  const rest = [];
+  for (const w of crewDays) {
+    const people = trackerPeople(w);
+    const name = String(w.eventName || '').trim();
+    const match = name && items.find(it => it.date === w.date && !it.endDate && !it.tracker && sameName(it.title, name));
+    if (match) { match.tracker = people; continue; }
+    const like = name && knownTitles.find(k => sameName(k.title, name));
+    rest.push({...w, eventName: name, people, categoryId: like ? like.categoryId : null});
+  }
+  return {items, crew: rest};
+}
+
 export function buildIcs(items, crewDays, categories, stamp = new Date()) {
   const cat = new Map(categories.map(c => [c.id, c.name]));
   const now = stamp.toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
@@ -167,16 +193,17 @@ export function buildIcs(items, crewDays, categories, stamp = new Date()) {
     L.push(`SUMMARY:${icsText(it.title)}`);
     if (cat.get(it.categoryId)) L.push(`CATEGORIES:${icsText(cat.get(it.categoryId))}`);
     if (it.place) L.push(`LOCATION:${icsText(it.place)}`);
-    const working = it.crew.map(p => p.role ? `${p.name} (${p.role})` : p.name).join(', ');
+    const working = [...it.crew, ...(it.tracker || [])].map(p => p.role ? `${p.name} (${p.role})` : p.name).join(', ');
     if (working) L.push(`DESCRIPTION:${icsText('Working: ' + working)}`);
     L.push('END:VEVENT');
   }
   for (const w of crewDays) {
-    const names = [w.lead ? `${w.lead} (lead)` : '', ...w.supports].filter(Boolean).join(', ');
+    const people = w.people || trackerPeople(w);
+    const names = people.map(p => `${p.name} (${p.role === 'Lead tech' ? 'lead' : 'support'})`).join(', ');
     L.push('BEGIN:VEVENT', `UID:crew-${compact(w.date)}@zahabu.co.ke`, `DTSTAMP:${now}`,
       `DTSTART;VALUE=DATE:${compact(w.date)}`, `DTEND;VALUE=DATE:${compact(addDays(w.date, 1))}`,
-      `SUMMARY:${icsText(`Crew: ${w.eventName || w.workType}`)}`, 'CATEGORIES:Crew (Tracker)',
-      `DESCRIPTION:${icsText(`${names}${w.status && w.status !== 'Completed' ? ' · ' + w.status : ''}`)}`, 'END:VEVENT');
+      `SUMMARY:${icsText(w.eventName || 'Crew booked')}`, `CATEGORIES:${icsText((w.categoryId && cat.get(w.categoryId)) || 'Tracker')}`,
+      `DESCRIPTION:${icsText(`Working: ${names || 'no names'}${w.status && w.status !== 'Completed' ? ' · ' + w.status : ''}`)}`, 'END:VEVENT');
   }
   L.push('END:VCALENDAR');
   return L.map(fold).join('\r\n') + '\r\n';
@@ -198,6 +225,13 @@ export function createCalendar({json}) {
       const rows = (await env.DB.prepare('SELECT date, lead, supports, event_name AS eventName, work_type AS workType, status FROM work_dates WHERE date BETWEEN ? AND ? ORDER BY date').bind(from, to).all()).results;
       return rows.map(r => ({...r, supports: parseCrew(r.supports)}));
     } catch { return []; }  // no Tracker table (tests): nothing to show
+  }
+  // Calendar events + Tracker crew dates for [from, to], joined (see mergeTracker).
+  async function combined(env, from, to) {
+    const items = await eventsIn(env, from, to), crew = await crewIn(env, from, to);
+    if (!crew.length) return {items, crew};
+    const known = (await env.DB.prepare('SELECT title, category_id AS categoryId FROM cal_events').all()).results;
+    return mergeTracker(items, crew, known);
   }
   async function feedToken(env, renew = false) {
     const row = await env.DB.prepare("SELECT value FROM cal_settings WHERE key = 'feed_token'").first();
@@ -222,7 +256,8 @@ export function createCalendar({json}) {
     if (!row || row.value !== m[1]) return new Response('Not found', {status: 404});
     const today = nairobiToday();
     const from = addDays(today, -60), to = addDays(today, 365);
-    const body = buildIcs(await eventsIn(env, from, to), await crewIn(env, from, to), await categories(env));
+    const {items, crew} = await combined(env, from, to);
+    const body = buildIcs(items, crew, await categories(env));
     return new Response(request.method === 'HEAD' ? null : body, {headers: {
       'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'private, max-age=900',
       'Content-Disposition': 'inline; filename="zahabu-staff.ics"', 'X-Robots-Tag': 'noindex', 'X-Content-Type-Options': 'nosniff'}});
@@ -237,7 +272,7 @@ export function createCalendar({json}) {
     if (p === '/admin/api/calendar' && request.method === 'GET') {
       const from = url.searchParams.get('from'), to = url.searchParams.get('to');
       if (!realDate(from) || !realDate(to) || to < from || daysBetween(from, to) > MAX_RANGE_DAYS) return json({error: 'Choose a period of up to a year.'}, 400);
-      return json({email, today: nairobiToday(), categories: await categories(env), items: await eventsIn(env, from, to), crew: await crewIn(env, from, to)});
+      return json({email, today: nairobiToday(), categories: await categories(env), ...await combined(env, from, to)});
     }
 
     // ---- categories ----

@@ -450,3 +450,12 @@ month/week/list views, phone calendar feed; staff only.
   end on 2026-12-31 (`repeat_until`, live D1, 5 rows). Nothing else was scheduled in 2027 (no one-offs, no Tracker
   crew dates). Staff had already skipped some early-January dates; those `cal_changes` rows were left as they are.
   To bring a night back: open it → Every date → clear or change "Until".
+- **2026-12-22 (later), user: fill past dates with crew and event names automatically:** `mergeTracker` in
+  `calendar.mjs` joins each Tracker work date to the calendar event on the same date with a matching name
+  (`sameName`: case/spacing/plural-insensitive, split on / + & x, e.g. RNB LIVE ↔ RnB Live, Interludes ↔ Textures /
+  Interlude, Jirani + Munyu ↔ Jirani): the crew shows on that event (`tracker`, roles Lead tech / Support). Otherwise
+  it's its own entry named after the Tracker's event (was "Crew · …"), coloured like any calendar event with the same
+  name on any date (past weekly nights → Weekly night), else ink. "N/A" etc. aren't names. Feed: same (SUMMARY = event
+  name, crew in DESCRIPTION). Filter chip renamed "From the Tracker". Nothing copied: always follows the Tracker.
+  Verified: tests pass (new: join, colour by name, N/A, sameName cases, feed); preview with the 71 live Tracker records
+  copied locally, November screenshot right. Live (user OK): photos Worker `ebe3b404`; calendar API still behind Zoho sign-in (302).

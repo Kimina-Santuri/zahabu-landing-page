@@ -26,7 +26,8 @@
   const visible = it => !state.hidden.has(String(it.categoryId));
   const crewVisible = () => !state.hidden.has(CREW);
   const timeText = it => it.allDay ? (it.endDate ? `until ${fmt(it.endDate, {day: 'numeric', month: 'short'})}` : 'All day') : `${it.startTime}${it.endTime ? '–' + it.endTime : ''}`;
-  const crewNames = w => [w.lead ? `${w.lead} (lead)` : '', ...(w.supports || [])].filter(Boolean);
+  const chip = p => `<span>${esc(p.name)}${p.role ? ' · ' + esc(p.role) : ''}</span>`;
+  const crewColor = w => w.categoryId ? color(w.categoryId) : 'var(--crew)';
 
   // ---------- Range for the view ----------
   function range() {
@@ -80,22 +81,22 @@
   function draw() {
     document.querySelectorAll('#views button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === state.view)));
     $('chips').innerHTML = state.categories.map(c => `<button type="button" class="chip" data-k="${c.id}" style="--c:${color(c.id)}" aria-pressed="${!state.hidden.has(String(c.id))}"><i></i>${esc(c.name)}</button>`).join('')
-      + `<button type="button" class="chip" data-k="${CREW}" style="--c:var(--crew)" aria-pressed="${crewVisible()}"><i></i>Crew (Tracker)</button>`;
+      + `<button type="button" class="chip" data-k="${CREW}" style="--c:var(--crew)" aria-pressed="${crewVisible()}"><i></i>From the Tracker</button>`;
     $('chips').querySelectorAll('.chip').forEach(b => b.onclick = () => { const k = b.dataset.k; state.hidden.has(k) ? state.hidden.delete(k) : state.hidden.add(k); remember(); draw(); });
     const days = byDay();
     if (state.view === 'month') drawMonth(days); else if (state.view === 'week') drawWeek(days); else drawList(days);
   }
   const pill = x => x.kind === 'crew'
-    ? `<button type="button" class="pill crew" data-crew="${x.w.date}">Crew · ${esc(x.w.eventName || x.w.workType)}</button>`
+    ? `<button type="button" class="pill crew" data-crew="${x.w.date}" style="--c:${crewColor(x.w)}">${esc(x.w.eventName || 'Crew booked')}</button>`
     : `<button type="button" class="pill" data-ev="${esc(x.it.key)}" style="--c:${color(x.it.categoryId)}">${x.it.allDay ? '' : `<b>${esc(x.it.startTime)}</b>`}${esc(x.it.title)}</button>`;
   function itemRow(x, day) {
     if (x.kind === 'crew') {
       const w = x.w;
-      return `<button type="button" class="item crew" data-crew="${w.date}"><span class="t">Crew</span><span class="what"><strong>${esc(w.eventName || w.workType)}</strong><span class="sub">From the Tracker · ${esc(w.workType)}${w.status && w.status !== 'Completed' ? ' · ' + esc(w.status) : ''}</span><span class="work">${crewNames(w).map(n => `<span>${esc(n)}</span>`).join('')}</span></span></button>`;
+      return `<button type="button" class="item crew" data-crew="${w.date}" style="--c:${crewColor(w)}"><span class="t">${esc(w.workType || 'Event')}</span><span class="what"><strong>${esc(w.eventName || 'Crew booked')}</strong><span class="sub">From the Tracker${w.categoryId && catOf(w.categoryId) ? ' · ' + esc(catOf(w.categoryId).name) : ''}${w.status && w.status !== 'Completed' ? ' · ' + esc(w.status) : ''}</span>${w.people.length ? `<span class="work">${w.people.map(chip).join('')}</span>` : ''}</span></button>`;
     }
     const it = x.it, cat = catOf(it.categoryId);
     const multi = it.endDate ? ` · day ${Math.round((Date.parse(day) - Date.parse(it.date)) / 86400000) + 1}` : '';
-    return `<button type="button" class="item" data-ev="${esc(it.key)}" style="--c:${color(it.categoryId)}"><span class="t">${esc(timeText(it))}</span><span class="what"><strong>${esc(it.title)}</strong><span class="sub">${esc(cat?.name || '')}${multi}${it.place ? ' · ' + esc(it.place) : ''}${it.repeat !== 'none' ? ' · repeats' : ''}${it.changed ? ' · changed for this date' : ''}</span>${it.crew.length ? `<span class="work">${it.crew.map(p => `<span>${esc(p.name)}${p.role ? ' · ' + esc(p.role) : ''}</span>`).join('')}</span>` : ''}</span></button>`;
+    return `<button type="button" class="item" data-ev="${esc(it.key)}" style="--c:${color(it.categoryId)}"><span class="t">${esc(timeText(it))}</span><span class="what"><strong>${esc(it.title)}</strong><span class="sub">${esc(cat?.name || '')}${multi}${it.place ? ' · ' + esc(it.place) : ''}${it.repeat !== 'none' ? ' · repeats' : ''}${it.changed ? ' · changed for this date' : ''}</span>${it.crew.length || it.tracker?.length ? `<span class="work">${[...it.crew, ...(it.tracker || [])].map(chip).join('')}</span>` : ''}</span></button>`;
   }
   function dayBlock(d, list, withAdd = true) {
     return `<h2 class="${d === state.today ? 'today' : ''}">${esc(fmt(d, {weekday: 'long', day: 'numeric', month: 'long'}))}${d === state.today ? ' · today' : ''}${withAdd ? `<button class="btn" type="button" data-new="${d}">+ Add</button>` : ''}</h2>`
@@ -111,7 +112,7 @@
       const cls = ['day', d.slice(0, 7) !== month ? 'out' : '', d === state.today ? 'today' : '', d === state.selected ? 'sel' : ''].join(' ');
       html += `<div class="${cls}" role="button" tabindex="0" data-day="${d}" aria-label="${esc(fmt(d, {weekday: 'long', day: 'numeric', month: 'long'}))}, ${list.length} item${list.length === 1 ? '' : 's'}"><span class="n">${+d.slice(8)}</span>`
         + list.slice(0, 4).map(pill).join('') + (list.length > 4 ? `<span class="more">+${list.length - 4} more</span>` : '')
-        + `<span class="dots">${list.slice(0, 6).map(x => `<i class="dot" style="--c:${x.kind === 'crew' ? 'var(--crew)' : color(x.it.categoryId)}"></i>`).join('')}</span></div>`;
+        + `<span class="dots">${list.slice(0, 6).map(x => `<i class="dot" style="--c:${x.kind === 'crew' ? crewColor(x.w) : color(x.it.categoryId)}"></i>`).join('')}</span></div>`;
     }
     html += '</div><div class="agenda" id="dayList">' + dayBlock(state.selected, days.get(state.selected)) + '</div>';
     $('out').innerHTML = html;
@@ -256,8 +257,8 @@
   // ---------- Crew (from the Tracker) ----------
   function openCrew(w) {
     if (!w) return;
-    $('crewHead').textContent = `Crew · ${fmt(w.date, {weekday: 'short', day: 'numeric', month: 'short'})}`;
-    $('crewBody').innerHTML = `<p><b>${esc(w.eventName || w.workType)}</b> · ${esc(w.workType)}${w.status ? ' · ' + esc(w.status) : ''}</p><p>${crewNames(w).map(esc).join(', ') || 'No names'}</p>`;
+    $('crewHead').textContent = w.eventName || 'Crew booked';
+    $('crewBody').innerHTML = `<p>${esc(fmt(w.date, {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'}))} · ${esc(w.workType || 'Event')}${w.status ? ' · ' + esc(w.status) : ''}</p><p>${w.people.map(p => `${esc(p.name)} (${esc(p.role)})`).join(', ') || 'No names'}</p>`;
     $('crewDialog').showModal();
   }
 
