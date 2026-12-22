@@ -981,6 +981,7 @@ console.log('Verified stories: staff-only editor API, body checks and escaping, 
   db.prepare("INSERT INTO work_dates (id, date, lead, supports, event_name, work_type, status) VALUES ('cal-crew', '2026-12-31', 'Lead Tech', '[\"Helper\"]', 'NYE', 'Event', 'Planned')").run();
   d = await get('2026-12-31', '2026-12-31');
   assert.equal(d.crew.length, 0, 'a Tracker date matching an event joins it');
+  assert.deepEqual(d.tracker.map(w => [w.eventName, w.status, w.people.length, typeof w.notes, typeof w.approvedBy]), [['NYE', 'Planned', 2, 'string', 'string']], 'full Tracker record for the day pop-up');
   assert.deepEqual(d.items.find(i => i.eventId === nye).tracker, [{name:'Lead Tech', role:'Lead tech'}, {name:'Helper', role:'Support'}]);
   db.prepare("INSERT INTO work_dates (id, date, lead, supports, event_name, work_type, status) VALUES ('cal-crew2', '2026-11-26', 'Nicole', '[\"Sam\"]', 'RNB LIVE', 'Event', 'Completed'), ('cal-crew3', '2026-11-22', 'N/A', '[]', 'Umoja Sunday Dub Club', 'Event', 'Completed')").run();
   d = await get('2026-11-20', '2026-11-30');

@@ -459,3 +459,9 @@ month/week/list views, phone calendar feed; staff only.
   name, crew in DESCRIPTION). Filter chip renamed "From the Tracker". Nothing copied: always follows the Tracker.
   Verified: tests pass (new: join, colour by name, N/A, sameName cases, feed); preview with the 71 live Tracker records
   copied locally, November screenshot right. Live (user OK): photos Worker `ebe3b404`; calendar API still behind Zoho sign-in (302).
+- **2026-12-22 (later), day pop-up:** clicking a date (month cell, or a date heading in week/list/day views, or a Tracker
+  entry) opens `#dayDialog`: the date's events (category, time, place, repeat, notes, who's working, Edit), then
+  **Tech tracker** (event, type · status, lead tech, support, notes, approved by) or "No crew logged…"; buttons Add
+  event / Open the Tracker / Close. Clicking an event pill still opens its editor. API now also returns `tracker` (every
+  Tracker record in the range, with notes and approvedBy). Verified: tests pass (new: full record); preview screenshots
+  desktop + 390 px phone with sample notes. Live (user OK): photos Worker `7ab46b22`; /calendar still behind sign-in.

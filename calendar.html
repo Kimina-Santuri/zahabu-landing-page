@@ -124,6 +124,24 @@
     .catrow input[type=color] { width:44px; height:40px; border:1px solid var(--line); border-radius:10px; padding:2px; background:var(--paper); }
     .copy { display:grid; grid-template-columns:1fr auto; gap:6px; }
     ol.how { padding-left:20px; font-size:14px; display:grid; gap:4px; }
+    /* Day pop-up */
+    dialog.wide { width:min(640px, calc(100vw - 24px)); }
+    #dayDialog h3 { font-weight:normal; font-size:12px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); margin:6px 0 8px; }
+    #dayDialog section.tech { border-top:1px solid var(--line); padding-top:12px; }
+    .ev { border-left:4px solid var(--c); background:color-mix(in srgb, var(--c) 7%, white); border-radius:0 12px 12px 0; padding:12px 14px; margin-bottom:10px; display:grid; gap:6px; }
+    .ev .top { display:flex; gap:10px; align-items:flex-start; }
+    .ev .top strong { font-weight:normal; font-size:19px; line-height:1.25; margin-right:auto; }
+    .ev .top .btn { padding:5px 12px; font-size:11px; }
+    .ev .meta { font-size:14px; color:var(--muted); }
+    .ev .lbl { font-weight:normal; font-size:13px; color:var(--muted); margin-right:4px; }
+    .ev .notes { font-size:14px; white-space:pre-wrap; }
+    .ev .work span, .crewlist span { display:inline-block; background:var(--paper); border:1px solid var(--line); border-radius:999px; padding:1px 9px; margin:2px 4px 0 0; font-size:13px; }
+    dl.tk { display:grid; grid-template-columns:120px 1fr; gap:6px 12px; font-size:15px; background:var(--soft); border-radius:12px; padding:12px 14px; margin-bottom:10px; }
+    dl.tk dt { color:var(--muted); font-size:12px; letter-spacing:.08em; text-transform:uppercase; padding-top:2px; }
+    dl.tk dd { white-space:pre-wrap; }
+    .day .n, .dayopen { cursor:pointer; }
+    button.dayopen { border:0; background:none; font:inherit; letter-spacing:inherit; text-transform:inherit; color:inherit; padding:0; text-align:left; text-decoration:underline; text-decoration-color:var(--line); text-underline-offset:4px; }
+    @media (max-width:520px) { dl.tk { grid-template-columns:1fr; gap:2px; } dl.tk dd { margin-bottom:8px; } }
     @media (max-width:520px) { .row2, .row3 { grid-template-columns:1fr; } }
   </style>
 </head>
@@ -192,11 +210,11 @@
     </div>
   </form></dialog>
 
-  <dialog id="crewDialog"><form method="dialog">
-    <h2 id="crewHead">Crew</h2>
-    <div id="crewBody"></div>
-    <p class="fine">Crew work dates are kept in the Tracker. Change them there.</p>
-    <div class="acts"><a class="btn" id="crewOpen" href="https://admin.zahabu.co.ke/tracker/">Open the Tracker</a><div class="push"><button class="btn primary">Close</button></div></div>
+  <dialog id="dayDialog" class="wide"><form method="dialog">
+    <h2 id="dayHead"></h2>
+    <section><h3>Events</h3><div id="dayEvents"></div></section>
+    <section class="tech"><h3>Tech tracker</h3><div id="dayTech"></div></section>
+    <div class="acts"><button class="btn" type="button" id="dayAdd">+ Add event</button><a class="btn plain" href="https://admin.zahabu.co.ke/tracker/">Open the Tracker</a><div class="push"><button class="btn primary">Close</button></div></div>
   </form></dialog>
 
   <dialog id="catDialog"><form id="catForm" method="dialog">

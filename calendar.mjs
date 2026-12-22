@@ -164,6 +164,9 @@ export function trackerPeople(w) {
 }
 export function mergeTracker(items, crewDays, knownTitles = []) {
   const rest = [];
+  // Every Tracker date in full (for the day pop-up), whether or not it joined an event.
+  const tracker = crewDays.map(w => ({date: w.date, eventName: String(w.eventName || '').trim(), workType: w.workType, status: w.status,
+    notes: w.notes || '', approvedBy: w.approvedBy || '', people: trackerPeople(w)}));
   for (const w of crewDays) {
     const people = trackerPeople(w);
     const name = String(w.eventName || '').trim();
@@ -172,7 +175,7 @@ export function mergeTracker(items, crewDays, knownTitles = []) {
     const like = name && knownTitles.find(k => sameName(k.title, name));
     rest.push({...w, eventName: name, people, categoryId: like ? like.categoryId : null});
   }
-  return {items, crew: rest};
+  return {items, crew: rest, tracker};
 }
 
 export function buildIcs(items, crewDays, categories, stamp = new Date()) {
@@ -222,14 +225,14 @@ export function createCalendar({json}) {
   }
   async function crewIn(env, from, to) {
     try {
-      const rows = (await env.DB.prepare('SELECT date, lead, supports, event_name AS eventName, work_type AS workType, status FROM work_dates WHERE date BETWEEN ? AND ? ORDER BY date').bind(from, to).all()).results;
+      const rows = (await env.DB.prepare('SELECT date, lead, supports, event_name AS eventName, work_type AS workType, status, notes, approved_by AS approvedBy FROM work_dates WHERE date BETWEEN ? AND ? ORDER BY date').bind(from, to).all()).results;
       return rows.map(r => ({...r, supports: parseCrew(r.supports)}));
     } catch { return []; }  // no Tracker table (tests): nothing to show
   }
   // Calendar events + Tracker crew dates for [from, to], joined (see mergeTracker).
   async function combined(env, from, to) {
     const items = await eventsIn(env, from, to), crew = await crewIn(env, from, to);
-    if (!crew.length) return {items, crew};
+    if (!crew.length) return {items, crew, tracker: []};
     const known = (await env.DB.prepare('SELECT title, category_id AS categoryId FROM cal_events').all()).results;
     return mergeTracker(items, crew, known);
   }
@@ -272,7 +275,7 @@ export function createCalendar({json}) {
     if (p === '/admin/api/calendar' && request.method === 'GET') {
       const from = url.searchParams.get('from'), to = url.searchParams.get('to');
       if (!realDate(from) || !realDate(to) || to < from || daysBetween(from, to) > MAX_RANGE_DAYS) return json({error: 'Choose a period of up to a year.'}, 400);
-      return json({email, today: nairobiToday(), categories: await categories(env), ...await combined(env, from, to)});
+      return json({email, today: nairobiToday(), categories: await categories(env), ...await combined(env, from, to)});  // items, crew (unjoined), tracker (all)
     }
 
     // ---- categories ----

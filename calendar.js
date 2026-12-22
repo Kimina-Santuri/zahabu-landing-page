@@ -12,7 +12,7 @@
 
   const saved = (() => { try { return JSON.parse(localStorage.getItem('zahabu.cal') || '{}'); } catch { return {}; } })();
   const state = {view: saved.view || (innerWidth < 760 ? 'list' : 'month'), hidden: new Set(saved.hidden || []), anchor: nbo(), selected: nbo(),
-    today: nbo(), categories: [], items: [], crew: [], from: '', to: ''};
+    today: nbo(), categories: [], items: [], crew: [], tracker: [], from: '', to: ''};
   const remember = () => { try { localStorage.setItem('zahabu.cal', JSON.stringify({view: state.view, hidden: [...state.hidden]})); } catch {} };
 
   async function api(path, method = 'GET', body) {
@@ -62,7 +62,7 @@
     try {
       const d = await api(`/admin/api/calendar?from=${from}&to=${to}`);
       if (state.from !== from) return;  // a newer request is on its way
-      Object.assign(state, {categories: d.categories, items: d.items, crew: d.crew, today: d.today});
+      Object.assign(state, {categories: d.categories, items: d.items, crew: d.crew, tracker: d.tracker || [], today: d.today});
       $('who').textContent = d.email || '';
       draw();
     } catch (e) { $('out').innerHTML = `<p class="message error">${esc(e.message)}</p>`; }
@@ -99,7 +99,7 @@
     return `<button type="button" class="item" data-ev="${esc(it.key)}" style="--c:${color(it.categoryId)}"><span class="t">${esc(timeText(it))}</span><span class="what"><strong>${esc(it.title)}</strong><span class="sub">${esc(cat?.name || '')}${multi}${it.place ? ' · ' + esc(it.place) : ''}${it.repeat !== 'none' ? ' · repeats' : ''}${it.changed ? ' · changed for this date' : ''}</span>${it.crew.length || it.tracker?.length ? `<span class="work">${[...it.crew, ...(it.tracker || [])].map(chip).join('')}</span>` : ''}</span></button>`;
   }
   function dayBlock(d, list, withAdd = true) {
-    return `<h2 class="${d === state.today ? 'today' : ''}">${esc(fmt(d, {weekday: 'long', day: 'numeric', month: 'long'}))}${d === state.today ? ' · today' : ''}${withAdd ? `<button class="btn" type="button" data-new="${d}">+ Add</button>` : ''}</h2>`
+    return `<h2 class="${d === state.today ? 'today' : ''}"><button type="button" class="dayopen" data-open="${d}">${esc(fmt(d, {weekday: 'long', day: 'numeric', month: 'long'}))}</button>${d === state.today ? ' · today' : ''}${withAdd ? `<button class="btn" type="button" data-new="${d}">+ Add</button>` : ''}</h2>`
       + (list?.length ? list.map(x => itemRow(x, d)).join('') : '<p class="none">Nothing yet.</p>');
   }
   function drawMonth(days) {
@@ -117,7 +117,7 @@
     html += '</div><div class="agenda" id="dayList">' + dayBlock(state.selected, days.get(state.selected)) + '</div>';
     $('out').innerHTML = html;
     $('out').querySelectorAll('[data-day]').forEach(el => {
-      const pick = () => { state.selected = el.dataset.day; drawMonth(days); };
+      const pick = () => { state.selected = el.dataset.day; drawMonth(days); openDay(state.selected); };
       el.onclick = e => { if (!e.target.closest('.pill')) pick(); };
       el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } };
     });
@@ -128,7 +128,7 @@
     let html = '<div class="week">';
     for (let i = 0; i < 7; i++) {
       const d = addDays(from, i), list = days.get(d) || [];
-      html += `<section><h2 class="${d === state.today ? 'today' : ''}">${esc(fmt(d, {weekday: 'short', day: 'numeric', month: 'short'}))}<button type="button" data-new="${d}" aria-label="Add on ${esc(fmt(d, {weekday: 'long', day: 'numeric', month: 'long'}))}">+</button></h2>`
+      html += `<section><h2 class="${d === state.today ? 'today' : ''}"><button type="button" class="dayopen" data-open="${d}">${esc(fmt(d, {weekday: 'short', day: 'numeric', month: 'short'}))}</button><button type="button" data-new="${d}" aria-label="Add on ${esc(fmt(d, {weekday: 'long', day: 'numeric', month: 'long'}))}">+</button></h2>`
         + (list.length ? list.map(x => itemRow(x, d)).join('') : '<p class="none">—</p>') + '</section>';
     }
     $('out').innerHTML = html + '</div>';
@@ -141,7 +141,8 @@
   }
   function wire() {
     $('out').querySelectorAll('[data-ev]').forEach(b => b.onclick = e => { e.stopPropagation(); openEvent(state.items.find(i => i.key === b.dataset.ev)); });
-    $('out').querySelectorAll('[data-crew]').forEach(b => b.onclick = e => { e.stopPropagation(); openCrew(state.crew.find(w => w.date === b.dataset.crew)); });
+    $('out').querySelectorAll('[data-crew]').forEach(b => b.onclick = e => { e.stopPropagation(); openDay(b.dataset.crew); });
+    $('out').querySelectorAll('[data-open]').forEach(b => b.onclick = e => { e.stopPropagation(); openDay(b.dataset.open); });
     $('out').querySelectorAll('[data-new]').forEach(b => b.onclick = () => openEvent(null, b.dataset.new));
   }
 
@@ -254,12 +255,32 @@
     $('evDialog').close(); load();
   });
 
-  // ---------- Crew (from the Tracker) ----------
-  function openCrew(w) {
-    if (!w) return;
-    $('crewHead').textContent = w.eventName || 'Crew booked';
-    $('crewBody').innerHTML = `<p>${esc(fmt(w.date, {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'}))} · ${esc(w.workType || 'Event')}${w.status ? ' · ' + esc(w.status) : ''}</p><p>${w.people.map(p => `${esc(p.name)} (${esc(p.role)})`).join(', ') || 'No names'}</p>`;
-    $('crewDialog').showModal();
+  // ---------- Day pop-up: the date's events (with details), then the Tracker's record ----------
+  function openDay(d) {
+    const covers = it => it.endDate ? it.date <= d && d <= it.endDate : it.date === d;
+    const evs = state.items.filter(covers), loose = state.crew.filter(w => w.date === d), tech = state.tracker.filter(w => w.date === d);
+    $('dayHead').textContent = fmt(d, {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'}) + (d === state.today ? ' · today' : '');
+    const card = it => {
+      const cat = catOf(it.categoryId);
+      const meta = [cat?.name, timeText(it), it.place, it.repeat !== 'none' ? `repeats ${it.repeat === 'monthly' ? 'monthly' : it.repeat === 'fortnightly' ? 'every 2 weeks' : 'weekly'}` : '', it.changed ? 'changed for this date' : ''].filter(Boolean);
+      return `<div class="ev" style="--c:${color(it.categoryId)}"><div class="top"><strong>${esc(it.title)}</strong><button class="btn" type="button" data-edit="${esc(it.key)}">Edit</button></div>
+        <div class="meta">${meta.map(esc).join(' · ')}</div>${it.notes ? `<div class="notes">${esc(it.notes)}</div>` : ''}
+        ${it.crew.length ? `<div class="work"><b class="lbl">Working:</b> ${it.crew.map(chip).join('')}</div>` : ''}</div>`;
+    };
+    const trackerCard = w => `<div class="ev" style="--c:${crewColor(w)}"><div class="top"><strong>${esc(w.eventName || 'Crew booked')}</strong></div><div class="meta">From the Tracker · ${esc(w.workType || 'Event')}</div></div>`;
+    $('dayEvents').innerHTML = evs.length || loose.length ? evs.map(card).join('') + loose.map(trackerCard).join('') : '<p class="none">Nothing on the calendar for this date.</p>';
+    const lead = w => w.people.filter(p => p.role === 'Lead tech').map(p => p.name), sup = w => w.people.filter(p => p.role !== 'Lead tech').map(p => p.name);
+    $('dayTech').innerHTML = tech.length ? tech.map(w => `<dl class="tk">
+        <dt>Event</dt><dd>${esc(w.eventName || '—')}</dd>
+        <dt>Type</dt><dd>${esc(w.workType || '—')}${w.status ? ' · ' + esc(w.status) : ''}</dd>
+        <dt>Lead tech</dt><dd>${lead(w).map(esc).join(', ') || '—'}</dd>
+        <dt>Support</dt><dd>${sup(w).map(esc).join(', ') || '—'}</dd>
+        ${w.notes ? `<dt>Notes</dt><dd>${esc(w.notes)}</dd>` : ''}
+        ${w.approvedBy ? `<dt>Approved by</dt><dd>${esc(w.approvedBy)}</dd>` : ''}</dl>`).join('')
+      : `<p class="none">No crew logged in the Tracker for this date.</p>`;
+    $('dayEvents').querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { $('dayDialog').close(); openEvent(state.items.find(i => i.key === b.dataset.edit)); });
+    $('dayAdd').onclick = () => { $('dayDialog').close(); openEvent(null, d); };
+    if (!$('dayDialog').open) $('dayDialog').showModal();
   }
 
   // ---------- Categories ----------
