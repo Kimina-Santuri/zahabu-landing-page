@@ -4,7 +4,7 @@
 -- 'google_synced_at', 'google_error'. Shown read-only in the "Google Calendar" category ('google_category').
 
 INSERT INTO cal_categories (name, color, sort)
-  SELECT 'Google Calendar', '#1a73e8', (SELECT COALESCE(MAX(sort), 0) + 1 FROM cal_categories)
+  SELECT 'Google Calendar', '#0e7c7b', (SELECT COALESCE(MAX(sort), 0) + 1 FROM cal_categories)
   WHERE NOT EXISTS (SELECT 1 FROM cal_categories WHERE name = 'Google Calendar');
 INSERT OR IGNORE INTO cal_settings (key, value)
   SELECT 'google_category', CAST(MAX(id) AS TEXT) FROM cal_categories WHERE name = 'Google Calendar';

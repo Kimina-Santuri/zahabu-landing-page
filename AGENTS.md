@@ -490,7 +490,7 @@ month/week/list views, phone calendar feed; staff only.
 - Page: "Google Calendar" button → status (dates, last change, last check), Sync now, set-up steps; a red line under the
   chips if Google fails or hasn't been checked for 2 h. Clicking a Google date opens the day pop-up ("From Google
   Calendar", no Edit).
-- `migrations/0016_calendar_google.sql`: adds the "Google Calendar" category (#1a73e8) and `google_category`; safe to
+- `migrations/0016_calendar_google.sql`: adds the "Google Calendar" category (#0e7c7b teal; was #1a73e8 until 2026-12-22, changed in the live D1 at the user's request) and `google_category`; safe to
   run twice. `build.mjs` copies `google-ics.mjs`; `preview.mjs` runs 0016 and passes `GOOGLE_CALENDAR_ICS` through.
 - Verified: `node verify.mjs` passes (new Google block: reader cases, sync, unchanged check, moved/added/removed,
   errors keep the last copy, read-only, category kept, Tracker join, feed, cron). Preview with Google's public Kenya
