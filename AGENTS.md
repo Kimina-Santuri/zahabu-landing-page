@@ -465,3 +465,4 @@ month/week/list views, phone calendar feed; staff only.
   event / Open the Tracker / Close. Clicking an event pill still opens its editor. API now also returns `tracker` (every
   Tracker record in the range, with notes and approvedBy). Verified: tests pass (new: full record); preview screenshots
   desktop + 390 px phone with sample notes. Live (user OK): photos Worker `7ab46b22`; /calendar still behind sign-in.
+- 2026-12-22: user checked the calendar with the day pop-up live: "its perfect".
