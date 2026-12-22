@@ -501,3 +501,18 @@ month/week/list views, phone calendar feed; staff only.
 - **Live 2026-12-22 (user: "yes deploy it and push"):** 0016 applied remotely (Google Calendar category added), photos
   Worker `46f0751b` with crons `15 21 * * *` and `*/15 * * * *`. Waiting for the user to add the secret
   `GOOGLE_CALENDAR_ICS` in the dashboard and press Sync now; until then the dialog says "Not connected yet".
+
+## 2026-12-22 (later): Google-style week view, now the default (local)
+
+- User: make week the default and closer to Google Calendar; then: the date at the top of the week opens that day's
+  events and Tech tracker. `calendar.js` `drawWeek`: time grid (44 px an hour, scrolls inside the panel, opens at the
+  week's first event or about 11:00), day headings (weekday + big number, today in a filled circle; click → day
+  pop-up), an "All day" row (all-day and multi-day events, Tracker-only dates; click empty → new all-day event),
+  timed events as filled blocks sized by their times (overnight ones carry on into the next morning, no end time =
+  3 h, clashing events side by side), red line at the current Nairobi time (moves every minute), click an empty hour →
+  new event at that time. Week loads the day before too (for overnight events). Title: "December 2026" style.
+  Default view is week for everyone once (saved views from before are ignored, `v: 2` in localStorage); phones get
+  seven narrow columns like Google's app.
+- Verified: build and `node verify.mjs` pass; preview screenshots desktop 1400 and phone 390 with demo timed events
+  (deleted afterwards), heading click opens the day pop-up. Not deployed or committed.
+- **Live 2026-12-22 (user: "yes deploy it and push"):** photos Worker `4a8c0a13`; /calendar still behind sign-in (302).

@@ -11,9 +11,9 @@
   const CREW = 'crew';
 
   const saved = (() => { try { return JSON.parse(localStorage.getItem('zahabu.cal') || '{}'); } catch { return {}; } })();
-  const state = {view: saved.view || (innerWidth < 760 ? 'list' : 'month'), hidden: new Set(saved.hidden || []), anchor: nbo(), selected: nbo(),
+  const state = {view: (saved.v === 2 && saved.view) || 'week', hidden: new Set(saved.hidden || []), anchor: nbo(), selected: nbo(),
     today: nbo(), categories: [], items: [], crew: [], tracker: [], from: '', to: ''};
-  const remember = () => { try { localStorage.setItem('zahabu.cal', JSON.stringify({view: state.view, hidden: [...state.hidden]})); } catch {} };
+  const remember = () => { try { localStorage.setItem('zahabu.cal', JSON.stringify({v: 2, view: state.view, hidden: [...state.hidden]})); } catch {} };
 
   async function api(path, method = 'GET', body) {
     const r = await fetch(path, {method, credentials: 'same-origin', headers: body ? {'content-type': 'application/json'} : {}, body: body ? JSON.stringify(body) : undefined});
@@ -39,12 +39,18 @@
       const last = addDays(nextMonth, -1);
       return [start, addDays(last, 6 - dow(last))];
     }
-    if (state.view === 'week') { const s = addDays(a, -dow(a)); return [s, addDays(s, 6)]; }
+    if (state.view === 'week') { const s = weekStart(); return [addDays(s, -1), addDays(s, 6)]; }
     return [a, addDays(a, 59)];
   }
+  const weekStart = () => addDays(state.anchor, -dow(state.anchor));
   function title() {
     const [f, t] = range();
     if (state.view === 'month') return fmt(state.anchor, {month: 'long', year: 'numeric'});
+    if (state.view === 'week') {
+      const a = weekStart(), b = addDays(a, 6);
+      if (a.slice(0, 7) === b.slice(0, 7)) return fmt(a, {month: 'long', year: 'numeric'});
+      return a.slice(0, 4) === b.slice(0, 4) ? `${fmt(a, {month: 'short'})} – ${fmt(b, {month: 'short', year: 'numeric'})}` : `${fmt(a, {month: 'short', year: 'numeric'})} – ${fmt(b, {month: 'short', year: 'numeric'})}`;
+    }
     return `${fmt(f, {day: 'numeric', month: 'short'})} – ${fmt(t, {day: 'numeric', month: 'short', year: 'numeric'})}`;
   }
   function move(step) {
@@ -124,17 +130,77 @@
     });
     wire();
   }
-  function drawWeek(days) {
-    const [from] = range();
-    let html = '<div class="week">';
-    for (let i = 0; i < 7; i++) {
-      const d = addDays(from, i), list = days.get(d) || [];
-      html += `<section><h2 class="${d === state.today ? 'today' : ''}"><button type="button" class="dayopen" data-open="${d}">${esc(fmt(d, {weekday: 'short', day: 'numeric', month: 'short'}))}</button><button type="button" data-new="${d}" aria-label="Add on ${esc(fmt(d, {weekday: 'long', day: 'numeric', month: 'long'}))}">+</button></h2>`
-        + (list.length ? list.map(x => itemRow(x, d)).join('') : '<p class="none">—</p>') + '</section>';
+  // Week: a time grid like Google Calendar. All-day dates, multi-day events and Tracker-only dates sit in the top row;
+  // timed events are blocks placed by their times (overnight ones carry on into the next morning; no end time = 3 h).
+  const HOUR = 44;
+  const mins = t => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+  const hhmm = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  function segments(from, to) {
+    const out = [];
+    for (const it of state.items) {
+      if (it.allDay || !visible(it) || !it.startTime) continue;
+      const s = mins(it.startTime);
+      let total = it.endTime ? mins(it.endTime) - s : 180;
+      if (it.endTime && total <= 0) total += 1440;  // ends after midnight
+      if (it.endDate) total = Math.round((Date.parse(it.endDate) - Date.parse(it.date)) / 60000) + (it.endTime ? mins(it.endTime) : 1440) - s;
+      for (let day = it.date, start = s, left = total, first = true; left > 0 && day <= to; day = addDays(day, 1), start = 0, first = false) {
+        const len = Math.min(left, 1440 - start);
+        if (day >= from) out.push({it, day, start, end: start + len, first, last: len === left});
+        left -= len;
+      }
     }
-    $('out').innerHTML = html + '</div>';
+    return out;
+  }
+  function packDay(list) {  // side-by-side columns for events that overlap
+    list.sort((a, b) => a.start - b.start || b.end - a.end);
+    let group = [], groupEnd = -1;
+    const flush = () => { const n = Math.max(...group.map(g => g.col)) + 1; group.forEach(g => { g.cols = n; }); group = []; };
+    for (const seg of list) {
+      if (group.length && seg.start >= groupEnd) flush();
+      const used = new Set(group.filter(g => g.end > seg.start).map(g => g.col));
+      let c = 0; while (used.has(c)) c++;
+      seg.col = c; group.push(seg); groupEnd = Math.max(groupEnd, seg.end);
+    }
+    if (group.length) flush();
+    return list;
+  }
+  const nowMins = () => { const d = new Date(Date.now() + 3 * 3600000); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
+  function drawWeek(days) {
+    const from = weekStart(), to = addDays(from, 6), dates = [...Array(7)].map((_, i) => addDays(from, i));
+    const segs = segments(from, to);
+    const allDay = d => (days.get(d) || []).filter(x => x.kind === 'crew' || x.it.allDay);
+    let html = '<div class="wk"><div class="wkrow wkhead"><div class="wkgut"></div>' + dates.map(d =>
+      `<button type="button" class="wkday${d === state.today ? ' today' : ''}" data-open="${d}"><span class="dn">${esc(fmt(d, {weekday: 'short'}))}</span><span class="dd">${+d.slice(8)}</span></button>`).join('') + '</div>'
+      + '<div class="wkrow wkall"><div class="wkgut">All day</div>' + dates.map(d => `<div class="wkcell" data-allday="${d}">${allDay(d).map(pill).join('')}</div>`).join('') + '</div>'
+      + `<div class="wkbody" id="wkBody"><div class="wkrow wkgrid" style="height:${24 * HOUR}px"><div class="wkgut">${[...Array(23)].map((_, h) => `<span style="top:${(h + 1) * HOUR}px">${String(h + 1).padStart(2, '0')}:00</span>`).join('')}</div>`;
+    for (const d of dates) {
+      html += `<div class="wkcol" data-slot="${d}">`;
+      for (const g of packDay(segs.filter(x => x.day === d))) {
+        const it = g.it, h = (g.end - g.start) * HOUR / 60, short = h < 40;
+        const people = [...it.crew, ...(it.tracker || [])].map(p => p.name).join(', ');
+        const when = g.first ? `${it.startTime}${it.endTime ? ' – ' + it.endTime : ''}` : `until ${hhmm(g.end)}`;
+        html += `<button type="button" class="blk${short ? ' short' : ''}" data-ev="${esc(it.key)}" style="--c:${color(it.categoryId)};top:${g.start * HOUR / 60}px;height:${Math.max(h, 20) - 2}px;left:calc(${g.col / g.cols * 100}% + 1px);width:calc(${100 / g.cols}% - 4px)" title="${esc(`${it.title} · ${when}${it.place ? ' · ' + it.place : ''}`)}">`
+          + (short ? `<strong>${esc(it.title)}</strong><span>, ${esc(when)}</span>`
+            : `<strong>${esc(it.title)}</strong><span>${esc(when)}</span>${it.place ? `<span>${esc(it.place)}</span>` : ''}${people ? `<span class="ppl">${esc(people)}</span>` : ''}`) + '</button>';
+      }
+      if (d === state.today) html += `<i class="now" id="nowLine" style="top:${nowMins() * HOUR / 60}px"></i>`;
+      html += '</div>';
+    }
+    $('out').innerHTML = html + '</div></div></div>';
+    // Open at the evening's first event (or midday), like Google opens near the working day.
+    const body = $('wkBody');
+    const first = segs.filter(x => x.first).map(x => x.start);
+    body.scrollTop = state.wkScroll ?? Math.max(0, (first.length ? Math.min(...first, 12 * 60) - 60 : 11 * 60) * HOUR / 60);
+    body.onscroll = () => { state.wkScroll = body.scrollTop; };
+    $('out').querySelectorAll('[data-slot]').forEach(col => col.onclick = e => {
+      if (e.target.closest('.blk')) return;
+      const r = col.getBoundingClientRect(), h = Math.min(23, Math.max(0, Math.floor((e.clientY - r.top) / HOUR)));
+      openEvent(null, col.dataset.slot, `${String(h).padStart(2, '0')}:00`);
+    });
+    $('out').querySelectorAll('[data-allday]').forEach(c => c.onclick = e => { if (!e.target.closest('.pill')) openEvent(null, c.dataset.allday); });
     wire();
   }
+  setInterval(() => { const n = $('nowLine'); if (n) n.style.top = `${nowMins() * HOUR / 60}px`; }, 60000);
   function drawList(days) {
     const keys = [...days.keys()].filter(d => d >= state.from && d <= state.to).sort();
     $('out').innerHTML = '<div class="agenda">' + (keys.length ? keys.map(d => dayBlock(d, days.get(d), false)).join('') : '<p class="message">Nothing in these 60 days.</p>') + '</div>';
@@ -176,7 +242,7 @@
     $('fRepeat').value = v.repeat || 'none'; $('fUntil').value = v.repeatUntil || '';
     $('crewRows').innerHTML = ''; (v.crew?.length ? v.crew : [{}]).forEach(crewRow);
   }
-  async function openEvent(item, date) {
+  async function openEvent(item, date, time) {
     $('evErr').textContent = ''; $('evMeta').textContent = '';
     $('fCat').innerHTML = state.categories.filter(c => c.id !== state.google?.categoryId).map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
     if (!item) {
@@ -184,6 +250,7 @@
       $('evHead').textContent = 'New event'; $('scope').hidden = true; $('evDelete').hidden = true;
       fill({startDate: date || state.selected || state.today});
       $('fCat').value = state.categories.find(c => c.id !== state.google?.categoryId)?.id ?? '';
+      if (time) { $('fAllDay').checked = false; $('fStart').value = time; }
       syncForm(); $('evDialog').showModal(); $('fTitle').focus();
       return;
     }
@@ -362,7 +429,7 @@
   function alertBox(msg) { $('out').insertAdjacentHTML('afterbegin', `<p class="message error">${esc(msg)}</p>`); }
 
   // ---------- Toolbar ----------
-  $('prev').onclick = () => move(-1); $('next').onclick = () => move(1);
+  $('prev').onclick = () => { state.wkScroll = undefined; move(-1); }; $('next').onclick = () => { state.wkScroll = undefined; move(1); };
   $('todayBtn').onclick = () => { state.anchor = state.today; state.selected = state.today; load(); };
   document.querySelectorAll('#views button').forEach(b => b.onclick = () => { state.view = b.dataset.v; state.anchor = state.view === 'list' ? (state.selected || state.today) : state.anchor; remember(); load(); });
   $('add').onclick = () => openEvent(null);
